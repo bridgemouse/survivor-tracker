@@ -17,6 +17,16 @@ test('cards, cast strip, bio sheet with spoiler gating, status, locked season, s
   await page.getByRole('dialog', { name: 'Sole Survivor' }).getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByText('Sole Survivor', { exact: true })).toBeVisible();
 
+  // Finish order: every photo is one size on one line, however far a name wraps
+  const ranked = page.locator('#season-1 .cast-strip');
+  await ranked.locator('.tile .name').nth(1).evaluate((n) => { n.textContent = 'Bartholomew Featherstonehaugh'; });
+  const photos = await ranked.locator('.photo').evaluateAll((els) => els.map((el) => {
+    const r = el.getBoundingClientRect();
+    return `top ${Math.round(r.top)}, ${Math.round(r.width)}x${Math.round(r.height)}`;
+  }));
+  expect(photos.length).toBeGreaterThan(1);
+  expect(photos).toEqual(photos.map(() => photos[0]));
+
   // Single-season player in a watched season: facts and full bio, no warning
   await page.getByRole('button', { name: 'Cy Gamma' }).click();
   const sheet = page.getByRole('dialog', { name: /bio$/ });

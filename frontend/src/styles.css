@@ -62,7 +62,6 @@ input::placeholder { color:var(--mist); }
 .tribe-key li { display:flex; align-items:center; gap:6px; }
 .tribe-key i { width:18px; height:6px; border-radius:3px; box-shadow:0 0 0 1px rgba(232,243,239,.45); }
 .cast-strip { list-style:none; margin:0 -14px 12px; padding:2px 14px 8px; display:flex; gap:8px; align-items:flex-start; overflow-x:auto; scroll-snap-type:x mandatory; scroll-padding-left:14px; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
-.cast-strip.ranked { align-items:flex-end; }
 .tile { flex:0 0 92px; scroll-snap-align:start; }
 .tile-btn { display:flex; flex-direction:column; align-items:center; text-align:center; width:100%; background:none; border:0; padding:0; color:var(--foam); }
 .photo { display:block; position:relative; overflow:hidden; border-radius:8px; }
@@ -70,9 +69,8 @@ input::placeholder { color:var(--mist); }
 .tile img, .tile .silhouette { display:block; width:92px; height:112px; object-fit:cover; object-position:top; background-color:var(--reef-line); }
 .tile .name { margin-top:5px; max-width:100%; font:600 1rem/1.1 var(--display); }
 .place { color:var(--mist); font-size:.75rem; }
-.tile.winner { flex-basis:140px; }
 .tile.winner .photo { border:3px solid var(--idol); }
-.tile.winner img, .tile.winner .silhouette { width:134px; height:166px; }
+.tile.winner img, .tile.winner .silhouette { width:86px; height:106px; }
 .tile.winner .name { color:var(--idol); font:400 .9rem/1.25 var(--marker); }
 .tile.winner .place { color:var(--sand); font-weight:700; }
 

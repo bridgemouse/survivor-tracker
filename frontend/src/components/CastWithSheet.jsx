@@ -16,7 +16,7 @@ export default function CastWithSheet({ season }) {
 
   return (
     <>
-      <CastStrip cast={cast} ranked={season.status === 'watched'} onSelect={(person, trigger) => setSelected({ key: person.person_key, trigger })} />
+      <CastStrip cast={cast} onSelect={(person, trigger) => setSelected({ key: person.person_key, trigger })} />
       {/* Rendered on <body> so styles from the surrounding section cannot reach the sheet. */}
       {index >= 0 && createPortal(
         <BioSheet

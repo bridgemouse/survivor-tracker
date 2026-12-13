@@ -50,7 +50,7 @@ test('a cast with no known tribes has no key and no bands', () => {
 });
 
 test('a finish-order cast labels places', () => {
-  render(<CastStrip ranked cast={mixed} onSelect={() => {}} />);
+  render(<CastStrip cast={mixed} onSelect={() => {}} />);
   expect(screen.getByRole('button', { name: 'Ann' })).toHaveAccessibleDescription('Sole Survivor Drake tribe');
   expect(screen.getByRole('button', { name: 'Cy' })).toHaveAccessibleDescription('Drake tribe');
 });

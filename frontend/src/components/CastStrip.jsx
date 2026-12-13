@@ -26,7 +26,7 @@ function Tile({ person, onSelect }) {
   );
 }
 
-export default function CastStrip({ cast, onSelect, ranked = false }) {
+export default function CastStrip({ cast, onSelect }) {
   const tribes = tribesIn(cast);
   return (
     <>
@@ -35,7 +35,7 @@ export default function CastStrip({ cast, onSelect, ranked = false }) {
           {tribes.map((t) => <li key={t.name}><i style={{ background: t.color }} />{t.name}</li>)}
         </ul>
       )}
-      <ul className={ranked ? 'cast-strip ranked' : 'cast-strip'} aria-label="Cast">
+      <ul className="cast-strip" aria-label="Cast">
         {cast.map((c) => <Tile key={c.person_key} person={c} onSelect={onSelect} />)}
       </ul>
     </>
