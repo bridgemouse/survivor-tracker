@@ -1,0 +1,47 @@
+{{Contestant
+| image = <tabber>Third Run=[[File:S40 Sky Marlowe.jpg]]|-|Second Run=[[File:S20 Sky Marlowe.jpg]]|-|First Run=[[File:S7 Sky Marlowe.jpg]]</tabber>
+| birthdate = {{Birth date and age|1974|7|30|mf=yes}}
+| hometown = Old Town;<br />New Town
+| occupation = Clerk;<br />Manager
+| season  = {{S2|7}}
+| place   = Winner
+| season2 = {{S2|20}}
+| place2  = Winner
+| season3 = {{S2|40}}
+| place3  = 16/20
+}}
+'''Sky Marlowe''' is an invented returning player.
+
+==Profile==
+{|
+| <tabber>First Run=
+Profile text number One.
+|-|Second Run=
+Profile text number Two.
+|-|Third Run=
+Profile text number Three.
+|-|Mentor Run=
+Profile text number Four.
+|-|Spin Off (AU)=
+Profile text number Five.
+</tabber>
+|}
+
+==Survivor==
+===First Run===
+{{:Sky Marlowe/First Run}}
+
+===Second Run===
+Second story.
+
+===Third Run===
+Third story.
+
+===Spin Off (AU)===
+Another story.
+
+==Trivia==
+* A fact.
+
+==References==
+<references />

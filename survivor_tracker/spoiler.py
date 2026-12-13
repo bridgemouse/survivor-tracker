@@ -1,0 +1,347 @@
+"""The only module allowed to read the `placements` table.
+
+Anything derived from finish order or winners is gated on a season being marked
+`watched`. Seasons flagged cast_reveals_winners are locked until watched.
+"""
+import json
+
+from . import bio as bio_parse
+from . import parse
+
+SEASON_SQL = (
+    "SELECT s.number, s.title, s.year, s.location, s.themes, s.cast_reveals_winners, w.status "
+    "FROM seasons s JOIN watch_status w ON w.season_number = s.number"
+)
+
+
+def _season_dict(row):
+    locked = bool(row["cast_reveals_winners"]) and row["status"] != "watched"
+    return {
+        "number": row["number"],
+        "title": row["title"],
+        "year": row["year"],
+        "location": row["location"],
+        "themes": json.loads(row["themes"]),
+        "status": row["status"],
+        "cast_reveals_winners": bool(row["cast_reveals_winners"]),
+        "locked": locked,
+    }
+
+
+def _image(path):
+    return f"/img/{path}" if path else None
+
+
+def _winner_images(conn):
+    """Winner headshots, for watched seasons only (gated in the same statement)."""
+    return {
+        r["season_number"]: _image(r["image_path"])
+        for r in conn.execute(
+            "SELECT a.season_number, a.image_path FROM placements pl "
+            "JOIN appearances a ON a.id = pl.appearance_id "
+            "JOIN watch_status w ON w.season_number = a.season_number "
+            "WHERE pl.finish_position = 1 AND w.status = 'watched'"
+        )
+    }
+
+
+def list_seasons(conn, status=None, theme=None, from_=None, to=None):
+    winners = _winner_images(conn)
+    out = []
+    for row in conn.execute(SEASON_SQL + " ORDER BY s.number"):
+        s = _season_dict(row)
+        if status and s["status"] != status:
+            continue
+        if theme and theme not in s["themes"]:
+            continue
+        if from_ is not None and s["number"] < from_:
+            continue
+        if to is not None and s["number"] > to:
+            continue
+        if winners.get(s["number"]):
+            s["winner_image"] = winners[s["number"]]
+        out.append(s)
+    return out
+
+
+def season_summary(conn, number):
+    row = conn.execute(SEASON_SQL + " WHERE s.number = ?", (number,)).fetchone()
+    return _season_dict(row) if row else None
+
+
+def _watched_seasons_by_person(conn):
+    by_person = {}
+    for r in conn.execute(
+        "SELECT a.person_id, a.season_number FROM appearances a "
+        "JOIN watch_status w ON w.season_number = a.season_number "
+        "WHERE w.status = 'watched' ORDER BY a.season_number"
+    ):
+        by_person.setdefault(r["person_id"], []).append(r["season_number"])
+    return by_person
+
+
+def _cast_item(row, watched_by_person, season_number):
+    return {
+        "person_key": row["person_key"],
+        "name": row["name"],
+        "age": row["age"],
+        "hometown": row["hometown"],
+        "occupation": row["occupation"],
+        "image": _image(row["image_path"]),
+        "tribe": {"name": row["tribe_name"], "color": row["tribe_color"], "text_color": row["tribe_text"]}
+        if row["tribe_name"] else None,
+        "other_watched_seasons": [
+            n for n in watched_by_person.get(row["person_id"], []) if n != season_number
+        ],
+    }
+
+
+TRIBE_COLUMNS = "t.name AS tribe_name, t.color AS tribe_color, t.text_color AS tribe_text"
+TRIBE_JOIN = (
+    "LEFT JOIN starting_tribes st ON st.appearance_id = a.id "
+    "LEFT JOIN tribes t ON t.season_number = a.season_number AND t.key = st.key "
+)
+
+
+def _cast_plain(conn, number):
+    rows = conn.execute(
+        "SELECT a.person_id, p.key AS person_key, p.name, a.age, a.hometown, a.occupation, "
+        f"a.image_path, {TRIBE_COLUMNS} "
+        "FROM appearances a JOIN people p ON p.id = a.person_id "
+        f"{TRIBE_JOIN}"
+        "WHERE a.season_number = ? ORDER BY p.name COLLATE NOCASE, p.wiki_title", (number,)
+    ).fetchall()
+    watched = _watched_seasons_by_person(conn)
+    return [_cast_item(r, watched, number) for r in rows]
+
+
+def _cast_revealed(conn, number):
+    rows = conn.execute(
+        "SELECT a.person_id, p.key AS person_key, p.name, a.age, a.hometown, a.occupation, "
+        f"a.image_path, pl.finish_position, {TRIBE_COLUMNS} "
+        "FROM appearances a JOIN people p ON p.id = a.person_id "
+        "JOIN watch_status w ON w.season_number = a.season_number "
+        f"{TRIBE_JOIN}"
+        "LEFT JOIN placements pl ON pl.appearance_id = a.id "
+        "WHERE a.season_number = ? AND w.status = 'watched' "
+        "ORDER BY pl.finish_position IS NULL, pl.finish_position, p.name COLLATE NOCASE", (number,)
+    ).fetchall()
+    watched = _watched_seasons_by_person(conn)
+    out = []
+    for r in rows:
+        item = _cast_item(r, watched, number)
+        item["finish_position"] = r["finish_position"]
+        item["is_winner"] = r["finish_position"] == 1
+        out.append(item)
+    return out
+
+
+def get_season(conn, number):
+    season = season_summary(conn, number)
+    if season is None:
+        return None
+    if season["locked"]:
+        season["cast"] = []
+    elif season["status"] == "watched":
+        season["cast"] = _cast_revealed(conn, number)
+    else:
+        season["cast"] = _cast_plain(conn, number)
+    return season
+
+
+VISIBLE_APPEARANCE = "(s.cast_reveals_winners = 0 OR w.status = 'watched')"
+
+
+def search_people(conn, query, limit=25):
+    q = query.strip()
+    if len(q) < 2:
+        return []
+    limit = max(1, min(limit, 100))
+    like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    people = conn.execute(
+        "SELECT DISTINCT p.id, p.key, p.name, p.wiki_title FROM people p "
+        "JOIN appearances a ON a.person_id = p.id "
+        "JOIN seasons s ON s.number = a.season_number "
+        "JOIN watch_status w ON w.season_number = s.number "
+        f"WHERE p.name LIKE ? ESCAPE '\\' AND {VISIBLE_APPEARANCE} "
+        "ORDER BY p.name COLLATE NOCASE, p.wiki_title LIMIT ?", (like, limit)
+    ).fetchall()
+    out = []
+    for p in people:
+        image = conn.execute(
+            "SELECT a.image_path FROM appearances a "
+            "JOIN seasons s ON s.number = a.season_number "
+            "JOIN watch_status w ON w.season_number = s.number "
+            f"WHERE a.person_id = ? AND {VISIBLE_APPEARANCE} "
+            "ORDER BY w.status != 'watched', a.id LIMIT 1", (p["id"],)
+        ).fetchone()
+        watched = conn.execute(
+            "SELECT s.number, s.title FROM appearances a "
+            "JOIN seasons s ON s.number = a.season_number "
+            "JOIN watch_status w ON w.season_number = s.number "
+            "WHERE a.person_id = ? AND w.status = 'watched' ORDER BY s.number", (p["id"],)
+        ).fetchall()
+        out.append({
+            "person_key": p["key"],
+            "name": p["name"],
+            "image": _image(image["image_path"]) if image else None,
+            "watched_seasons": [{"number": r["number"], "title": r["title"]} for r in watched],
+        })
+    return out
+
+
+def _bio_state(conn, person_key, season_number):
+    """Everything the gating decision reads, in one pass. None for any 404 case."""
+    person = conn.execute(
+        "SELECT id, key, name, wiki_title FROM people WHERE key = ?", (person_key,)
+    ).fetchone()
+    if person is None:
+        return None
+    season = season_summary(conn, season_number)
+    if season is None or season["locked"]:
+        return None
+    appearance = conn.execute(
+        "SELECT age, hometown, occupation, image_path FROM appearances "
+        "WHERE person_id = ? AND season_number = ?", (person["id"], season_number)
+    ).fetchone()
+    if appearance is None:
+        return None
+    rows = conn.execute(
+        "SELECT s.number, s.title, COALESCE(w.status, 'unwatched') AS status FROM appearances a "
+        "JOIN seasons s ON s.number = a.season_number "
+        "LEFT JOIN watch_status w ON w.season_number = s.number "
+        "WHERE a.person_id = ? ORDER BY s.number", (person["id"],)
+    ).fetchall()
+    all_seasons = conn.execute(
+        "SELECT s.number, s.title, COALESCE(w.status, 'unwatched') AS status FROM seasons s "
+        "LEFT JOIN watch_status w ON w.season_number = s.number"
+    ).fetchall()
+    return {
+        "person": person,
+        "season": season,
+        "appearance": appearance,
+        "person_seasons": [{"number": r["number"], "title": r["title"]} for r in rows],
+        "watched": {r["number"]: r["status"] == "watched" for r in rows},
+        "visible_titles": {r["number"]: r["title"] for r in all_seasons if r["status"] == "watched"},
+        "all_titles": {r["number"]: r["title"] for r in all_seasons},
+        "hidden_titles": [r["title"] for r in all_seasons if r["status"] != "watched"],
+    }
+
+
+def get_bio(conn, person_key, season_number, load_wikitext, reveal=False):
+    """Facts always; bio sections gated per season. Returns None for any 404 case.
+
+    load_wikitext(person_id, wiki_title) is called only after the request is validated. The
+    state is read again afterwards and the gating uses the fresh data, so a status change made
+    while the wiki was loading is honoured. Hidden sections (and their titles) are never
+    included, and unwatched season names are masked in what is shown.
+    """
+    first = _bio_state(conn, person_key, season_number)
+    if first is None:
+        return None
+    wikitext = load_wikitext(first["person"]["id"], first["person"]["wiki_title"])
+    state = _bio_state(conn, person_key, season_number)
+    if state is None:
+        return None
+    person, season, appearance = state["person"], state["season"], state["appearance"]
+    person_seasons, watched = state["person_seasons"], state["watched"]
+    all_watched = all(watched.values())
+    numbers = sorted(watched)
+    single_season = len(person_seasons) == 1
+    titles = state["all_titles"] if reveal else state["visible_titles"]
+    masked = [] if reveal else state["hidden_titles"]
+
+    def season_visible(n):
+        # A season's bio often mentions earlier seasons' results, so it needs all of them watched.
+        return all(watched.get(m, False) for m in numbers if m <= n)
+
+    infobox = parse.infobox_fields(wikitext, "Contestant") if wikitext else {}
+    infobox_hometown = (parse.clean_wiki(infobox.get("hometown", "")) or None) if single_season else None
+    infobox_career = (parse.clean_wiki(infobox.get("occupation", "")) or None) if single_season else None
+    facts = {
+        "age_when_aired": appearance["age"],
+        "birthdate": bio_parse.parse_birthdate(wikitext) if wikitext else None,
+        "hometown": appearance["hometown"] or infobox_hometown,
+        "career": appearance["occupation"] or infobox_career,
+    }
+
+    sections, hidden = [], False
+    if wikitext:
+        for item in bio_parse.classify(bio_parse.split_sections(wikitext), person_seasons):
+            content = bio_parse.clean_text(item["raw"], titles, masked)
+            if not content["paragraphs"] and not content["items"]:
+                continue
+            if reveal:
+                visible = True
+            elif item["season"] is not None:
+                visible = season_visible(item["season"])
+            else:
+                visible = all_watched
+            if visible:
+                title = item["title"]
+                if title is not None:
+                    title = bio_parse.mask_season_names(title, masked)
+                sections.append({"title": title, **content})
+            else:
+                hidden = True
+
+    return {
+        "person_key": person["key"],
+        "name": person["name"],
+        "season": {"number": season["number"], "title": season["title"]},
+        "image": _image(appearance["image_path"]),
+        "facts": facts,
+        "bio": {"available": wikitext is not None, "sections": sections, "more_hidden": hidden},
+        "revealed": bool(reveal),
+    }
+
+
+def viewable_appearance(conn, person_key, season_number):
+    """The appearance behind a photo request, or None for unknown or locked requests."""
+    season = season_summary(conn, season_number)
+    if season is None or season["locked"]:
+        return None
+    return conn.execute(
+        "SELECT p.id AS person_id, p.wiki_title, a.key AS appearance_key FROM people p "
+        "JOIN appearances a ON a.person_id = p.id WHERE p.key = ? AND a.season_number = ?",
+        (person_key, season_number),
+    ).fetchone()
+
+
+def _road_seasons(conn, target, winners_only):
+    """Earlier seasons feeding `target`'s cast. Returns season facts only, never who.
+
+    winners_only: seasons its players won (used when the cast itself is a secret, where
+    listing every season played would let overlapping faces give the cast away).
+    """
+    sql = (
+        "SELECT DISTINCT s.number, s.title, w.status FROM appearances a "
+        "JOIN seasons s ON s.number = a.season_number "
+        "JOIN watch_status w ON w.season_number = s.number "
+    )
+    if winners_only:
+        sql += "JOIN placements pl ON pl.appearance_id = a.id AND pl.finish_position = 1 "
+    sql += (
+        "WHERE a.season_number < ? AND a.person_id IN "
+        "(SELECT person_id FROM appearances WHERE season_number = ?) ORDER BY s.number"
+    )
+    return [dict(r) for r in conn.execute(sql, (target, target))]
+
+
+def roads(conn):
+    """What to watch before each returnee season, winners-only casts first."""
+    out = []
+    for season in list_seasons(conn):
+        winners_only = season["cast_reveals_winners"]
+        if not winners_only and "returnee" not in season["themes"]:
+            continue
+        needed = _road_seasons(conn, season["number"], winners_only)
+        if needed:
+            out.append({
+                "season": {"number": season["number"], "title": season["title"]},
+                "kind": "winners" if winners_only else "returnees",
+                "seasons": needed,
+                "watched": sum(s["status"] == "watched" for s in needed),
+                "total": len(needed),
+            })
+    return sorted(out, key=lambda r: (r["kind"] != "winners", r["season"]["number"]))

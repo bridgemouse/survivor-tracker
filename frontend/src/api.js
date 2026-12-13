@@ -1,0 +1,20 @@
+async function request(path, options) {
+  const res = await fetch(path, options);
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json();
+}
+
+export const getSeasons = () => request('/api/seasons');
+export const getSeason = (n) => request(`/api/seasons/${n}`);
+export const setStatus = (n, status) =>
+  request(`/api/seasons/${n}/status`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status }),
+  });
+export const getRoads = () => request('/api/roads');
+export const search = (q) => request(`/api/search?q=${encodeURIComponent(q)}`);
+export const startRefresh = () => request('/api/refresh', { method: 'POST' });
+export const getRefreshStatus = () => request('/api/refresh/status');
+export const getBio = (personKey, season, reveal = false) =>
+  request(`/api/people/${encodeURIComponent(personKey)}/bio?season=${season}&reveal=${reveal ? 1 : 0}`);

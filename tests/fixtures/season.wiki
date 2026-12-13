@@ -1,0 +1,80 @@
+{{Season
+| image        = SampleCoveLogo.png
+| season       = 3
+| location     = {{wp|Sample Island}}, {{wp|Testland}}<ref>a source</ref>
+| seasonrun    = February 1, 2030 - May 1, 2030
+| winner       = [[Oakley Vale]]
+}}
+'''Sample Cove''' is an invented season used by the tests.
+
+==Castaways==
+{| class="wikitable"
+! Contestant
+|-
+| {{tribebox2|red}}[[image:S3 rowan t.png|70px|link=Rowan Vale]]
+| align="left" |'''[[Rowan Vale]]'''<br /><small>27, Springfield, ZZ<br />Baker</small>
+| {{tribebox|red}}
+|-
+| {{tribebox2|blue}}[[image:S3 avery t.png|70px|link=Avery Vale]]
+| align="left" |'''[[Avery Vale]]'''<br /><small>28, Springfield, ZZ<br />Ranger</small>
+| {{tribebox|blue}}
+|-
+| {{tribebox2|red}}[[image:S3 blake t.png|70px|link=Blake Vale]]
+| align="left" |'''[[Blake Vale]]'''<br /><small>29, Springfield, ZZ<br />Ranger</small>
+| {{tribebox|red}}
+|-
+| {{tribebox2|blue}}[[image:S3 casey t.png|70px|link=Casey Vale]]
+| align="left" |'''[[Casey Vale]]'''<br /><small>30, Springfield, ZZ<br />Ranger</small>
+| {{tribebox|blue}}
+|-
+| {{tribebox2|red}}[[image:S3 devon t.png|70px|link=Devon Vale]]
+| align="left" |'''[[Devon Vale]]'''<br /><small>31, Springfield, ZZ<br />Ranger</small>
+| {{tribebox|red}}
+|-
+| {{tribebox2|blue}}[[image:S3 emery t.png|70px|link=Emery Vale]]
+| align="left" |'''[[Emery Vale]]'''<br /><small>32, Springfield, ZZ<br />Ranger</small>
+| {{tribebox|blue}}
+|-
+| {{tribebox2|red}}[[image:S3 finley t.png|70px|link=Finley Vale]]
+| align="left" |'''[[Finley Vale]]'''<br /><small>33, Springfield, ZZ<br />Ranger</small>
+| {{tribebox|red}}
+|-
+| {{tribebox2|blue}}[[image:S3 gray t.png|70px|link=Gray Vale]]
+| align="left" |'''[[Gray Vale]]'''<br /><small>34, Springfield, ZZ<br />Ranger</small>
+| {{tribebox|blue}}
+|-
+| {{tribebox2|red}}[[image:S3 harper t.png|70px|link=Harper Vale]]
+| align="left" |'''[[Harper Vale]]'''<br /><small>35, Springfield, ZZ<br />Ranger</small>
+| {{tribebox|red}}
+|-
+| {{tribebox2|blue}}[[image:S3 indigo t.png|70px|link=Indigo Vale]]
+| align="left" |'''[[Indigo Vale]]'''<br /><small>36, Springfield, ZZ<br />Ranger</small>
+| {{tribebox|blue}}
+|-
+| {{tribebox2|red}}[[image:S3 jules t.png|70px|link=Jules Vale]]
+| align="left" |'''[[Jules Vale]]'''<br /><small>37, Springfield, ZZ<br />Ranger</small>
+| {{tribebox|red}}
+|-
+| {{tribebox2|blue}}[[image:S3 kit t.png|70px|link=Kit Vale]]
+| align="left" |'''[[Kit Vale]]'''<br /><small>38, Springfield, ZZ<br />Ranger</small>
+| {{tribebox|blue}}
+|-
+| {{tribebox2|red}}[[image:S3 lane t.png|70px|link=Lane Vale]]
+| align="left" |'''[[Lane Vale]]'''<br /><small>39, Springfield, ZZ<br />Ranger</small>
+| {{tribebox|red}}
+|-
+| {{tribebox2|blue}}[[image:S3 marlow t.png|70px|link=Marlow Vale]]
+| align="left" |'''[[Marlow Vale]]'''<br /><small>40, Springfield, ZZ<br />Ranger</small>
+| {{tribebox|blue}}
+|-
+| {{tribebox2|red}}[[image:S3 nico t.png|70px|link=Nico Vale]]
+| align="left" |'''[[Nico Vale]]'''<br /><small>41, Springfield, ZZ<br />Ranger</small>
+| {{tribebox|red}}
+|-
+| {{tribebox2|blue}}[[image:S3 oakley t.png|70px|link=Oakley Vale]]
+| align="left" |'''[[Oakley Vale]]'''<br /><small>42, Springfield, ZZ<br />Ranger</small>
+| {{tribebox|blue}}
+|}
+
+==Season Summary==
+Nothing to see.

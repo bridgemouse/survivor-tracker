@@ -1,0 +1,78 @@
+from survivor_tracker import cli, db
+
+
+def test_parse_numbers():
+    assert cli.parse_numbers("7,10, 13") == [7, 10, 13]
+    assert cli.parse_numbers("") == []
+
+
+def test_set_status_command(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("SURVIVOR_DATA_DIR", str(tmp_path))
+    conn = db.connect(tmp_path / "survivor.db")
+    db.init(conn)
+    for n in (1, 2, 3):
+        conn.execute("INSERT INTO seasons (number, title) VALUES (?, ?)", (n, f"S{n}"))
+        db.ensure_watch_status(conn, n)
+    conn.commit()
+    conn.close()
+    cli.main(["set-status", "--watched", "1,2", "--in-progress", "3"])
+    conn = db.connect(tmp_path / "survivor.db")
+    got = {r["season_number"]: r["status"] for r in conn.execute("SELECT * FROM watch_status")}
+    assert got == {1: "watched", 2: "watched", 3: "in_progress"}
+    assert "updated 3 seasons" in capsys.readouterr().out
+
+
+def test_scrape_command_prints_sanitised_error(tmp_path, monkeypatch, capsys):
+    import httpx
+    import pytest
+    monkeypatch.setenv("SURVIVOR_DATA_DIR", str(tmp_path))
+    request = httpx.Request("GET", "https://wiki.test/api.php?titles=Alice%7CBob")
+
+    def boom(*a, **k):
+        raise httpx.HTTPStatusError(f"x {request.url}", request=request,
+                                    response=httpx.Response(502, request=request))
+    monkeypatch.setattr(cli.scrape, "run_default", boom)
+    with pytest.raises(SystemExit) as e:
+        cli.main(["scrape"])
+    assert e.value.code == 1
+    err = capsys.readouterr().err
+    assert "wiki returned HTTP 502" in err
+    assert "Alice" not in err and "Bob" not in err and "Traceback" not in err
+
+
+def _seed(tmp_path, monkeypatch, numbers=(1, 2, 3)):
+    monkeypatch.setenv("SURVIVOR_DATA_DIR", str(tmp_path))
+    conn = db.connect(tmp_path / "survivor.db")
+    db.init(conn)
+    for n in numbers:
+        conn.execute("INSERT INTO seasons (number, title) VALUES (?, ?)", (n, f"S{n}"))
+        db.ensure_watch_status(conn, n)
+    conn.commit()
+    conn.close()
+
+
+def _statuses(tmp_path):
+    conn = db.connect(tmp_path / "survivor.db")
+    return {r["season_number"]: r["status"] for r in conn.execute("SELECT * FROM watch_status")}
+
+
+def test_set_status_unknown_season_errors_without_partial_changes(tmp_path, monkeypatch, capsys):
+    import pytest
+    _seed(tmp_path, monkeypatch)
+    with pytest.raises(SystemExit) as e:
+        cli.main(["set-status", "--watched", "1,99"])
+    assert e.value.code == 1
+    err = capsys.readouterr().err
+    assert err.strip() == "unknown season 99" and "Traceback" not in err
+    assert _statuses(tmp_path) == {1: "unwatched", 2: "unwatched", 3: "unwatched"}
+
+
+def test_set_status_invalid_list_errors_without_partial_changes(tmp_path, monkeypatch, capsys):
+    import pytest
+    _seed(tmp_path, monkeypatch)
+    with pytest.raises(SystemExit) as e:
+        cli.main(["set-status", "--in-progress", "3", "--watched", "1,x"])
+    assert e.value.code == 1
+    err = capsys.readouterr().err
+    assert "invalid season list" in err and "Traceback" not in err
+    assert _statuses(tmp_path) == {1: "unwatched", 2: "unwatched", 3: "unwatched"}

@@ -1,0 +1,12 @@
+services:
+  survivor:
+    build: .
+    container_name: survivor
+    restart: unless-stopped
+    ports:
+      - "8200:8200"
+    volumes:
+      - survivor-data:/data
+      - ./seasons_meta.yaml:/app/seasons_meta.yaml:ro
+volumes:
+  survivor-data:

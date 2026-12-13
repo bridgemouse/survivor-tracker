@@ -1,0 +1,52 @@
+"""Seed a small synthetic dataset for the browser smoke test (no network)."""
+import binascii
+import json
+import struct
+import sys
+import zlib
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from survivor_tracker import db  # noqa: E402
+
+def _chunk(kind, body):
+    crc = binascii.crc32(kind + body) & 0xFFFFFFFF
+    return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", crc)
+
+
+def make_png():
+    """A valid 1x1 RGBA PNG, built with the stdlib."""
+    ihdr = struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0)
+    idat = zlib.compress(b"\x00\x20\x60\xa0\xff")
+    return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
+
+
+PNG = make_png()
+
+
+def main(out):
+    out = Path(out)
+    (out / "images").mkdir(parents=True, exist_ok=True)
+    conn = db.connect(out / "survivor.db")
+    db.init(conn)
+    seasons = [(1, "Borneo", 2000, []), (2, "Outback", 2001, []), (3, "Winners", 2002, ["returnee"])]
+    for n, title, year, themes in seasons:
+        conn.execute("INSERT OR REPLACE INTO seasons (number, title, year, location, themes, cast_reveals_winners) "
+                     "VALUES (?, ?, ?, '', ?, ?)", (n, title, year, json.dumps(themes), 1 if n == 3 else 0))
+        db.ensure_watch_status(conn, n)
+    cast = {1: ["Ann Alpha", "Ben Beta", "Cy Gamma"], 2: ["Ben Beta", "Dee Delta", "Eli Eps"], 3: ["Ann Alpha", "Dee Delta", "Fay Zeta"]}
+    for n, names in cast.items():
+        for pos, name in enumerate(names, start=1):
+            conn.execute("INSERT OR IGNORE INTO people (name, wiki_title) VALUES (?, ?)", (name, name))
+            pid = conn.execute("SELECT id FROM people WHERE name=?", (name,)).fetchone()["id"]
+            conn.execute("INSERT INTO appearances (season_number, person_id, age, occupation, image_path) VALUES (?, ?, 30, 'Tester', NULL)", (n, pid))
+            aid = conn.execute("SELECT id FROM appearances WHERE season_number=? AND person_id=?", (n, pid)).fetchone()["id"]
+            rel = f"a{aid}.png"
+            (out / "images" / rel).write_bytes(PNG)
+            conn.execute("UPDATE appearances SET image_path=? WHERE id=?", (rel, aid))
+            conn.execute("INSERT INTO placements (appearance_id, finish_position) VALUES (?, ?)", (aid, pos))
+    conn.commit()
+
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else "e2e-data")

@@ -1,0 +1,8 @@
+{{Contestant
+| image = S3 Nico Vale.jpg
+| season = {{S2|3}}
+| place = Runner-Up (2/16)
+| season2 = {{S2|31}}
+| place2 = 9/20
+}}
+'''Nico Vale''' is invented.

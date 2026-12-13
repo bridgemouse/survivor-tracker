@@ -1,0 +1,78 @@
+import { test, expect } from '@playwright/test';
+
+test('cards, cast strip, bio sheet with spoiler gating, status, locked season, search', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('Borneo')).toBeVisible();
+
+  // Unwatched season: the strip shows names, no winner label
+  await page.getByRole('button', { name: /Borneo/ }).click();
+  await expect(page.getByRole('button', { name: 'Ann Alpha' })).toBeVisible();
+  await expect(page.getByText('Winner', { exact: true })).toHaveCount(0);
+
+  // Mark watched (accept the confirm dialog) -> winner appears
+  await page.getByRole('group', { name: 'Watch status' }).getByRole('button', { name: 'Watched', exact: true }).click();
+  await page.getByRole('button', { name: 'Read the votes' }).click();
+  await page.getByRole('dialog', { name: 'Sole Survivor' }).getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByText('Winner', { exact: true })).toBeVisible();
+
+  // Single-season player in a watched season: facts and full bio, no warning
+  await page.getByRole('button', { name: 'Cy Gamma' }).click();
+  const sheet = page.getByRole('dialog', { name: /bio$/ });
+  await expect(sheet.getByText('Age when aired')).toBeVisible();
+  await expect(sheet.getByText('May 17, 1990')).toBeVisible();
+  await expect(sheet.getByText('Cy Gamma SURVIVOR text.')).toBeVisible();
+  await expect(sheet.getByText('Spoiler warning.')).toHaveCount(0);
+
+  // Full photo opens over the sheet; Escape closes only the photo
+  await page.getByRole('button', { name: 'View full photo of Cy Gamma' }).click();
+  await expect(page.getByRole('dialog', { name: 'Photo of Cy Gamma' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Photo of Cy Gamma' })).toHaveCount(0);
+  await expect(sheet).toBeVisible();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+
+  // Refresh data lives in the settings drawer
+  await expect(page.getByRole('button', { name: 'Refresh data' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Open settings' }).click();
+  await expect(page.getByRole('button', { name: 'Refresh data' })).toBeVisible();
+  await page.getByRole('button', { name: 'Close settings' }).click();
+
+  // Player in an unwatched season: facts load, the bio is gated behind a warning
+  await page.getByRole('button', { name: /Outback/ }).click();
+  await page.getByRole('button', { name: 'Dee Delta' }).click();
+  await expect(sheet.getByText('Age when aired')).toBeVisible();
+  await expect(sheet.getByText('Spoiler warning.')).toBeVisible();
+  await expect(sheet.getByText('Dee Delta SURVIVOR text.')).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Show full bio anyway' }).click();
+  await expect(sheet.getByText('Dee Delta SURVIVOR text.')).toBeVisible();
+  await expect(sheet.getByText('Spoiler warning.')).toHaveCount(0);
+  await page.mouse.click(10, 10); // backdrop
+  await expect(sheet).toHaveCount(0);
+
+  // A bio opened from "Now watching" looks the same as one opened from a season card
+  await page.getByRole('group', { name: 'Watch status' }).getByRole('button', { name: 'Watching' }).click();
+  await page.getByRole('region', { name: 'Now watching' }).getByRole('button', { name: 'Eli Eps' }).click();
+  await expect(sheet.getByRole('heading', { name: 'Eli Eps' })).toHaveCSS('color', 'rgb(43, 31, 18)');
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+
+  // Filters panel: the road to the winners season keeps only the season its player won
+  await page.getByRole('button', { name: 'Filters' }).click();
+  const panel = page.getByRole('dialog', { name: 'Filters' });
+  await panel.getByRole('button', { name: /Winners/ }).click();
+  await panel.getByRole('button', { name: /Show 1 season/ }).click();
+  await expect(page.locator('.card')).toHaveCount(1);
+  await expect(page.locator('.card')).toContainText('Borneo');
+  await page.getByRole('button', { name: 'Remove filter: Winners' }).click();
+  await expect(page.locator('.card')).toHaveCount(3);
+
+  // Season 3 is locked until watched
+  await page.getByRole('button', { name: /Winners/ }).click();
+  await expect(page.getByText(/cast hidden until watched/i)).toBeVisible();
+
+  // Search: Ben Beta appears in watched S1 only
+  await page.getByPlaceholder('Search castaways').fill('ben');
+  await expect(page.getByRole('button', { name: /S1 Borneo/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /S2/ })).toHaveCount(0);
+});

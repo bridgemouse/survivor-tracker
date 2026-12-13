@@ -1,0 +1,30 @@
+{{Contestant
+| image        = S3 Rowan Vale.jpg
+| birthdate    = {{Birth date and age|1981|10|27}}
+| hometown     = Springfield, Zedland
+| occupation   = Baker
+| season       = {{S2|3}}
+| place        = 16/16
+}}
+'''Rowan Vale''' is a contestant from {{S|3}}.<ref>a source</ref>
+
+==Profile==
+''Retrieved from CBS.com''
+
+Rowan Vale (27)<br />
+Hometown: Springfield, ZZ<br />
+Occupation: Baker
+
+Rowan grew up beside an invented lake and likes bread.
+
+==Survivor==
+Rowan spent a short time on the [[Red Tribe|red tribe]].
+
+==Post-Survivor==
+* Rowan opened a bakery.
+
+==Trivia==
+* Rowan has a dog.
+
+==References==
+<references />

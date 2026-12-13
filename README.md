@@ -1,0 +1,120 @@
+# Survivor Tracker
+
+A self-hosted, spoiler-safe tracker for the US version of *Survivor*. Keep track of which seasons you have watched and look up any cast without finding out who won.
+
+This is an unofficial fan project. It is not affiliated with or endorsed by CBS, Paramount, or the makers of *Survivor*. See [Content and credits](#content-and-credits).
+
+## Features
+
+- Every US season in one list, each with its logo until you finish it, then its winner.
+- A side-scrolling cast for each season, with starting tribes in their colours.
+- Player pages with age, birthdate, hometown, career, a full-size photo and the wiki biography.
+- "Road to" filters that show what to watch before a returnee season.
+- Filters for watch status, era, location and returnee seasons, plus castaway search.
+- A "Now watching" strip for the seasons you are in the middle of.
+- Works well on a phone and can be added to the home screen.
+
+## Spoiler safety
+
+Spoiler rules are enforced on the server, so hidden information never reaches the browser.
+
+- Winners and finish order are sent only for seasons marked **Watched**.
+- Unwatched casts are grouped by starting tribe. Tribe swaps and merges are never stored.
+- A season whose cast is made up of past winners stays locked until you mark it watched.
+- Biographies are hidden section by section until you have seen the seasons they talk about. You can choose to reveal the rest.
+
+Sections written by wiki editors can still hint at things this app cannot detect.
+
+## Quick start
+
+You need Docker with Compose.
+
+```bash
+git clone https://github.com/bridgemouse/survivor-tracker.git
+cd survivor-tracker
+docker compose up -d --build
+```
+
+Open `http://localhost:8200`, open **Settings**, and press **Refresh data**. The first run takes about 10 to 15 minutes while it reads the wiki and downloads around a thousand images. Your watch list is stored in a Docker volume and a refresh never changes it.
+
+Press **Refresh data** again whenever a new season or cast appears.
+
+## Read this before you expose it
+
+There is **no login**, and everyone who can reach the app shares one watch list. Run it on your home network or behind a VPN. Do not put it on the public internet as it stands.
+
+## Configuration
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `seasons_meta.yaml` | included | Which seasons count as returnee seasons, and which casts stay locked. Refresh after editing. |
+| `SURVIVOR_DATA_DIR` | `data` (`/data` in Docker) | Database and downloaded images |
+| `SURVIVOR_META` | `seasons_meta.yaml` | Path to the season settings |
+| `SURVIVOR_FRONTEND` | `frontend/dist` | Built web app to serve |
+
+Command line, inside the container or a local install:
+
+```bash
+survivor-tracker scrape
+survivor-tracker set-status --watched 1,2,3 --in-progress 4
+```
+
+## Development
+
+Python 3.12 or newer and Node 22.
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+.venv/bin/pytest
+
+cd frontend && npm ci && npm test && npm run build && cd ..
+.venv/bin/survivor-tracker serve
+```
+
+For live reload, run `npm run dev` in `frontend` while the server is running.
+
+Browser smoke test, which uses invented demo data and needs no network:
+
+```bash
+npm ci && npx playwright install chromium && npx playwright test
+```
+
+```
+survivor_tracker/   FastAPI app, wiki scraper, spoiler rules (spoiler.py)
+frontend/           React and Vite web app
+mcp/                Optional MCP server for AI assistants
+tests/, e2e/        Python and browser tests
+```
+
+## Optional: MCP server
+
+`mcp/server.py` lets an AI assistant that speaks the Model Context Protocol list seasons, set watch status and search castaways. It goes through the same API, so it cannot see outcomes for seasons you have not watched.
+
+```bash
+python3 -m venv mcp/.venv && mcp/.venv/bin/pip install -r mcp/requirements.txt
+```
+
+Register `mcp/.venv/bin/python mcp/server.py` with your client and set `SURVIVOR_API_URL` if the app is not on `http://localhost:8200`.
+
+## Optional: deploy to another machine
+
+`deploy.sh` copies the project to a Docker host over SSH and rebuilds it. Create an untracked `.env.deploy`:
+
+```bash
+DEPLOY_HOST=user@docker-host
+DEPLOY_DIR=survivor-tracker
+# DEPLOY_SSH_KEY=/path/to/key
+```
+
+## Content and credits
+
+- *Survivor*, its logos, photographs and episode content belong to CBS and the show's producers. "Survivor" is their trademark.
+- **This repository contains no show artwork, photographs or biographies.** When you run a refresh, your own copy downloads them from the [Survivor Wiki](https://survivor.fandom.com) for personal use.
+- Wiki text is available under [CC BY-SA](https://www.fandom.com/licensing). Some profile text on the wiki was copied from CBS and is not covered by that licence.
+- If you want to run this as a public website, you would need to remove or license the show artwork and profile text, credit the wiki, and add user accounts.
+
+Third-party software and models are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## License
+
+The code in this repository is released under the [MIT License](LICENSE). The licence does not cover any content downloaded by the app.

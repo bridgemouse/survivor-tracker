@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.egg-info/
+data/
+e2e-data/
+node_modules/
+frontend/dist/
+mcp/.venv/
+test-results/
+.env*

@@ -1,0 +1,5 @@
+# Seasons tagged "returnee" get a badge in the UI. Edit, then press Refresh data.
+returnee_seasons: [8, 20, 26, 27, 31, 34, 38, 40, 50]
+# Seasons whose cast list would reveal winners of other seasons. Cast stays
+# hidden until the season is marked watched.
+cast_reveals_winners: [40]
