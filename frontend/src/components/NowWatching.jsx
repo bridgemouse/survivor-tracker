@@ -22,7 +22,8 @@ export default function NowWatching({ seasons }) {
       <div className="now-tabs">
         {current.map((s) => (
           <button key={s.number} className={s.number === number ? 'now-tab on' : 'now-tab'} aria-pressed={s.number === number} onClick={() => setPicked(s.number)}>
-            {s.title}
+            {s.logo && <img src={s.logo} alt="" />}
+            <span>{s.title}</span>
           </button>
         ))}
       </div>

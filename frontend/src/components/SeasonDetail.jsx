@@ -32,8 +32,10 @@ export default function SeasonDetail({ number, onStatusChanged }) {
 
   if (error) return <p className="muted">Could not load: {error}</p>;
   if (!season) return <p className="muted">Loading…</p>;
+  const where = [season.location, season.status === 'watched' && 'Cast in finish order'].filter(Boolean).join('. ');
   return (
     <div className="detail">
+      {!season.locked && where && <p className="muted where">{where}</p>}
       {season.locked ? (
         <div className="locked-card">
           <Urn />

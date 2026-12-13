@@ -1,4 +1,4 @@
-import { activeFilters, applyFilters, DEFAULT_FILTERS, ERAS } from './filters';
+import { activeFilters, applyFilters, byEra, DEFAULT_FILTERS, ERAS, sortRoads } from './filters';
 
 const seasons = [
   { number: 1, status: 'watched', themes: [] },
@@ -57,4 +57,16 @@ test('active filters name themselves and know how to clear; the view row is not 
   const chips = activeFilters({ ...DEFAULT_FILTERS, statuses: ['watched'], road: 40, from: '41', to: '50', country: 'Fiji' }, roads);
   expect(chips.map((c) => c.label)).toEqual(['Winners at War', 'New Era', 'Fiji']);
   expect(chips[0].clear).toEqual({ road: null });
+});
+
+test('seasons split into named eras with watched counts, leaving empty eras out', () => {
+  const some = [{ number: 1, status: 'watched' }, { number: 2, status: 'unwatched' }, { number: 51, status: 'in_progress' }];
+  expect(byEra(some).map((e) => [e.name, e.seasons.map((s) => s.number), e.watched])).toEqual([
+    ['Old Era', [1, 2], 1], ['Open Era', [51], 0],
+  ]);
+});
+
+test('roads sort by how many seasons are left, then by season number', () => {
+  const road = (number, watched, total) => ({ season: { number }, watched, total });
+  expect(sortRoads([road(40, 9, 21), road(38, 2, 6), road(26, 2, 6)]).map((r) => r.season.number)).toEqual([26, 38, 40]);
 });

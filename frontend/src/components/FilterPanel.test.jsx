@@ -11,7 +11,7 @@ const roads = [{ season: { number: 40, title: 'Winners at War' }, kind: 'winners
 test('picking a road, a location and clearing report the new filters', async () => {
   const onChange = vi.fn();
   render(<FilterPanel seasons={seasons} roads={roads} filters={DEFAULT_FILTERS} matches={1} onChange={onChange} onClose={() => {}} />);
-  expect(screen.getByText('1 of 2 watched')).toBeInTheDocument();
+  expect(screen.getByText('1 to go')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: /Winners at War/ }));
   expect(onChange).toHaveBeenLastCalledWith({ ...DEFAULT_FILTERS, road: 40 });
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Location' }), 'Fiji');

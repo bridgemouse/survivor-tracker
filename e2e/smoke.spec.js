@@ -9,13 +9,13 @@ test('cards, cast strip, bio sheet with spoiler gating, status, locked season, s
   // Unwatched season: the strip shows names, no winner label
   await page.getByRole('button', { name: /Borneo/ }).click();
   await expect(page.getByRole('button', { name: 'Ann Alpha' })).toBeVisible();
-  await expect(page.getByText('Winner', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Sole Survivor', { exact: true })).toHaveCount(0);
 
   // Mark watched (accept the confirm dialog) -> winner appears
   await page.getByRole('group', { name: 'Watch status' }).getByRole('button', { name: 'Watched', exact: true }).click();
   await page.getByRole('button', { name: 'Read the votes' }).click();
   await page.getByRole('dialog', { name: 'Sole Survivor' }).getByRole('button', { name: 'Continue' }).click();
-  await expect(page.getByText('Winner', { exact: true })).toBeVisible();
+  await expect(page.getByText('Sole Survivor', { exact: true })).toBeVisible();
 
   // Single-season player in a watched season: facts and full bio, no warning
   await page.getByRole('button', { name: 'Cy Gamma' }).click();
@@ -73,10 +73,40 @@ test('cards, cast strip, bio sheet with spoiler gating, status, locked season, s
   await page.getByRole('button', { name: /Winners/ }).click();
   await expect(page.getByText(/cast hidden until watched/i)).toBeVisible();
 
+  // Torches open the season grid; a number jumps to that season's card
+  await page.getByRole('button', { name: /All seasons$/ }).click();
+  await page.getByRole('dialog', { name: 'All seasons' }).getByRole('button', { name: 'Season 2, Outback, watching' }).click();
+  await expect(page.getByRole('dialog', { name: 'All seasons' })).toHaveCount(0);
+  await expect(page.locator('#season-2 .card-head')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#season-2 .card-head')).toBeInViewport();
+
+  // The title artwork really loads
+  expect(await page.getByRole('img', { name: 'Survivor Tracker' }).evaluate((i) => i.naturalWidth)).toBeGreaterThan(0);
+
   // Search: Ben Beta appears in watched S1 only
+  await page.getByRole('button', { name: 'Search castaways' }).click();
   await page.getByPlaceholder('Search castaways').fill('ben');
   await expect(page.getByRole('button', { name: /S1 Borneo/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /S2/ })).toHaveCount(0);
 
   expect(blocked).toEqual([]); // nothing the app needs is blocked by its own policy
+});
+
+test('home-screen app: the manifest and every icon it names are served at their stated size', async ({ page, request }) => {
+  await page.goto('/');
+  await expect(page.locator('link[rel="manifest"]')).toHaveCount(1);
+  const manifest = await (await request.get(await page.locator('link[rel="manifest"]').getAttribute('href'))).json();
+  expect(manifest).toMatchObject({ name: 'Survivor Tracker', display: 'standalone', start_url: '/' });
+  expect(manifest.icons.map((i) => i.purpose)).toContain('maskable');
+
+  const apple = { src: await page.locator('link[rel="apple-touch-icon"]').getAttribute('href'), sizes: '180x180' };
+  for (const icon of [...manifest.icons, apple]) {
+    const size = await page.evaluate(async (src) => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      return `${img.naturalWidth}x${img.naturalHeight}`;
+    }, icon.src);
+    expect([icon.src, size]).toEqual([icon.src, icon.sizes]);
+  }
 });

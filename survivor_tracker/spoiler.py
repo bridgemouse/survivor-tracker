@@ -32,13 +32,14 @@ def _image(path):
     return f"/img/{path}" if path else None
 
 
-def _winner_images(conn):
-    """Winner headshots, for watched seasons only (gated in the same statement)."""
+def _winners(conn):
+    """Winner name and headshot, for watched seasons only (gated in the same statement)."""
     return {
-        r["season_number"]: _image(r["image_path"])
+        r["season_number"]: (r["name"], _image(r["image_path"]))
         for r in conn.execute(
-            "SELECT a.season_number, a.image_path FROM placements pl "
+            "SELECT a.season_number, a.image_path, p.name FROM placements pl "
             "JOIN appearances a ON a.id = pl.appearance_id "
+            "JOIN people p ON p.id = a.person_id "
             "JOIN watch_status w ON w.season_number = a.season_number "
             "WHERE pl.finish_position = 1 AND w.status = 'watched'"
         )
@@ -46,7 +47,7 @@ def _winner_images(conn):
 
 
 def list_seasons(conn, status=None, theme=None, from_=None, to=None):
-    winners = _winner_images(conn)
+    winners = _winners(conn)
     out = []
     for row in conn.execute(SEASON_SQL + " ORDER BY s.number"):
         s = _season_dict(row)
@@ -58,8 +59,11 @@ def list_seasons(conn, status=None, theme=None, from_=None, to=None):
             continue
         if to is not None and s["number"] > to:
             continue
-        if winners.get(s["number"]):
-            s["winner_image"] = winners[s["number"]]
+        if s["number"] in winners:
+            name, image = winners[s["number"]]
+            s["winner_name"] = name
+            if image:
+                s["winner_image"] = image
         out.append(s)
     return out
 

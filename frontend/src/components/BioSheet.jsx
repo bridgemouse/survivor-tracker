@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { getBio } from '../api';
+import { ordinal } from '../cast';
+import { SeasonNav } from '../nav';
 import { CloseIcon, NextIcon, PrevIcon } from './icons';
 import Lightbox from './Lightbox';
 
@@ -84,11 +86,16 @@ export default function BioSheet({ person, season, returnFocusTo, onClose, onPre
     sheetRef.current?.focus();
     return () => {
       document.body.style.overflow = previous;
-      returnFocusTo?.focus?.();
+      returnFocusTo?.focus?.({ preventScroll: true });
     };
   }, [returnFocusTo]);
 
   const bio = data?.bio;
+  const nav = useContext(SeasonNav);
+  const others = person.other_watched_seasons ?? [];
+  // Places only arrive with watched casts.
+  const place = person.is_winner ? 'Sole Survivor' : person.finish_position && `${ordinal(person.finish_position)} place`;
+  const where = `Season ${season.number}, ${season.title}${place ? `. ${place}.` : ''}`;
   return (
     <div className="sheet-backdrop" data-testid="sheet-backdrop" onClick={onClose}>
       <div
@@ -122,10 +129,16 @@ export default function BioSheet({ person, season, returnFocusTo, onClose, onPre
             ) : <div className="silhouette" />}
             <div>
               <h2>{person.name}</h2>
-              <p className="muted">Season {season.number}, {season.title}</p>
-              {person.other_watched_seasons?.length > 0 && (
-                <p className="muted">Also on {person.other_watched_seasons.map((n) => `S${n}`).join(', ')}</p>
-              )}
+              <p className="muted">{where}</p>
+              {others.length > 0 && (nav.jump ? (
+                <div className="also-row">
+                  {others.map((n) => (
+                    <button key={n} className="also" onClick={() => { onClose(); nav.jump(n); }}>Also in {nav.titleOf(n) ?? `S${n}`}</button>
+                  ))}
+                </div>
+              ) : (
+                <p className="muted">Also on {others.map((n) => `S${n}`).join(', ')}</p>
+              ))}
             </div>
             <button className="icon-btn" aria-label="Close" onClick={onClose}><CloseIcon /></button>
           </header>

@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import BioSheet from './BioSheet';
+import { SeasonNav } from '../nav';
 import * as api from '../api';
 
 vi.mock('../api');
@@ -133,4 +134,19 @@ test('locks page scroll while open and returns focus to the tapped headshot on c
   expect(document.body.style.overflow).toBe('');
   expect(document.activeElement).toBe(trigger);
   trigger.remove();
+});
+
+test('with season navigation, other seasons are buttons that jump there', async () => {
+  api.getBio.mockResolvedValue(gated);
+  const jump = vi.fn();
+  const onClose = vi.fn();
+  render(
+    <SeasonNav.Provider value={{ jump, titleOf: (n) => (n === 31 ? 'Cambodia' : null) }}>
+      <BioSheet person={{ ...person, finish_position: 3 }} season={season} returnFocusTo={null} onClose={onClose} />
+    </SeasonNav.Provider>,
+  );
+  expect(screen.getByText('Season 1, One. 3rd place.')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Also in Cambodia' }));
+  expect(onClose).toHaveBeenCalled();
+  expect(jump).toHaveBeenCalledWith(31);
 });

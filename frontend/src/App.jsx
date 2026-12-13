@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { getRoads, getSeasons } from './api';
-import { activeFilters, applyFilters, DEFAULT_FILTERS } from './filters';
+import { applyFilters, byEra, DEFAULT_FILTERS } from './filters';
+import { SeasonNav } from './nav';
+import title from './assets/title.webp';
+import AllSeasons from './components/AllSeasons';
 import ListControls from './components/ListControls';
 import FilterPanel from './components/FilterPanel';
 import SearchBox from './components/SearchBox';
 import SeasonCard from './components/SeasonCard';
-import { FilterIcon, GearIcon } from './components/icons';
+import { GearIcon, SearchIcon } from './components/icons';
 import NowWatching from './components/NowWatching';
 import SettingsDrawer from './components/SettingsDrawer';
 import SeasonTrail from './components/SeasonTrail';
@@ -18,12 +21,16 @@ export default function App() {
   const [settings, setSettings] = useState(false);
   const [roads, setRoads] = useState([]);
   const [filtering, setFiltering] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [browsing, setBrowsing] = useState(false);
+  const searchButton = useRef(null);
 
   const load = useCallback(() => {
     getRoads().then(setRoads).catch(() => {});
     return getSeasons().then(setSeasons).catch((e) => setError(e.message));
   }, []);
   const closeFilters = useCallback(() => setFiltering(false), []);
+  const closeAll = useCallback(() => setBrowsing(false), []);
   useEffect(() => { load(); }, [load]);
 
   const closeSettings = useCallback(() => { setSettings(false); load(); }, [load]);
@@ -31,36 +38,48 @@ export default function App() {
   function jump(number) {
     setFilters(DEFAULT_FILTERS);
     setExpanded(number);
-    setTimeout(() => document.getElementById(`season-${number}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    setSearching(false);
+    setBrowsing(false);
+    setTimeout(() => document.getElementById(`season-${number}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 50);
+  }
+
+  function closeSearch() {
+    setSearching(false);
+    searchButton.current?.focus();
   }
 
   const visible = applyFilters(seasons, filters, roads);
-  const switchedOn = activeFilters(filters, roads).length;
+  const totals = Object.fromEntries(byEra(seasons).map((era) => [era.name, era]));
+  const titleOf = (number) => seasons.find((s) => s.number === number)?.title ?? null;
   return (
+    <SeasonNav.Provider value={{ jump, titleOf }}>
     <div className="app">
       <header>
         <div className="masthead">
-          <h1>Survivor Tracker</h1>
+          <h1><img src={title} alt="Survivor Tracker" width="1080" height="122" /></h1>
+          <button ref={searchButton} className="icon-btn" aria-label="Search castaways" aria-expanded={searching} onClick={() => setSearching(!searching)}><SearchIcon /></button>
           <button className="icon-btn" aria-label="Open settings" onClick={() => setSettings(true)}><GearIcon /></button>
         </div>
-        <SeasonTrail seasons={seasons} />
-        <div className="search-row">
-          <SearchBox onJump={jump} />
-          <button className="filter-open" aria-label="Filters" onClick={() => setFiltering(true)}>
-            <FilterIcon />
-            {switchedOn > 0 && <span className="filter-count" aria-hidden="true">{switchedOn}</span>}
-          </button>
-        </div>
+        {searching && <SearchBox onJump={jump} onClose={closeSearch} />}
+        <SeasonTrail seasons={seasons} onOpen={() => setBrowsing(true)} />
         <NowWatching seasons={seasons} />
-        <ListControls filters={filters} roads={roads} onChange={setFilters} />
       </header>
+      <ListControls filters={filters} roads={roads} onChange={setFilters} onOpenFilters={() => setFiltering(true)} />
       {error && <p className="error">Could not load seasons: {error}</p>}
       {!error && seasons.length === 0 && <p className="muted">No data yet. Open settings and press Refresh data.</p>}
       <ul className="seasons">
-        {visible.map((s) => (
-          <SeasonCard key={s.number} season={s} expanded={expanded === s.number}
-            onToggle={() => setExpanded(expanded === s.number ? null : s.number)}
-            onStatusChanged={load} />
+        {byEra(visible).map((era) => (
+          <Fragment key={era.name}>
+            <li className="era-head">
+              <h2>{era.name}</h2>
+              <span className="muted">{totals[era.name].watched} of {totals[era.name].seasons.length} watched</span>
+            </li>
+            {era.seasons.map((s) => (
+              <SeasonCard key={s.number} season={s} expanded={expanded === s.number}
+                onToggle={() => setExpanded(expanded === s.number ? null : s.number)}
+                onStatusChanged={load} />
+            ))}
+          </Fragment>
         ))}
       </ul>
       {seasons.length > 0 && visible.length === 0 && (
@@ -69,7 +88,9 @@ export default function App() {
       {filtering && (
         <FilterPanel seasons={seasons} roads={roads} filters={filters} matches={visible.length} onChange={setFilters} onClose={closeFilters} />
       )}
+      {browsing && <AllSeasons seasons={seasons} onPick={jump} onClose={closeAll} />}
       {settings && <SettingsDrawer seasons={seasons} onClose={closeSettings} onDataChanged={load} />}
     </div>
+    </SeasonNav.Provider>
   );
 }

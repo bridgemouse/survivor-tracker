@@ -14,6 +14,23 @@ export const ERAS = [
   ['51-', 'Open Era', '51 on'],
 ];
 
+const inEra = (number, range) => {
+  const [from, to] = range.split('-');
+  return number >= Number(from) && (to === '' || number <= Number(to));
+};
+
+/** Seasons under their era's name, with how many are watched. Empty eras are left out. */
+export function byEra(seasons) {
+  return ERAS.map(([range, name]) => {
+    const inside = seasons.filter((s) => inEra(s.number, range));
+    return { name, seasons: inside, watched: inside.filter((s) => s.status === 'watched').length };
+  }).filter((era) => era.seasons.length > 0);
+}
+
+/** Closest to ready first. */
+export const sortRoads = (roads) =>
+  [...roads].sort((a, b) => (a.total - a.watched) - (b.total - b.watched) || a.season.number - b.season.number);
+
 export const countryOf = (season) => (season.location || '').split(/[,;]/).pop().trim();
 
 export function applyFilters(seasons, f, roads = []) {

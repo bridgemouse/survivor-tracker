@@ -19,7 +19,7 @@ test('renders the cast as a strip with names and no winner label when unwatched'
   render(<SeasonDetail number={1} onStatusChanged={() => {}} />);
   expect(await screen.findByText('Alice')).toBeInTheDocument();
   expect(screen.getByText('Bob')).toBeInTheDocument();
-  expect(screen.queryByText('Winner')).not.toBeInTheDocument();
+  expect(screen.queryByText('Sole Survivor')).not.toBeInTheDocument();
 });
 
 test('winner is highlighted when the season is watched', async () => {
@@ -28,7 +28,7 @@ test('winner is highlighted when the season is watched', async () => {
     cast: [{ ...cast[0], finish_position: 1, is_winner: true }, { ...cast[1], finish_position: 2, is_winner: false }],
   });
   render(<SeasonDetail number={1} onStatusChanged={() => {}} />);
-  expect(await screen.findByText('Winner')).toBeInTheDocument();
+  expect(await screen.findByText('Sole Survivor')).toBeInTheDocument();
 });
 
 test('locked season shows the locked card and no cast', async () => {

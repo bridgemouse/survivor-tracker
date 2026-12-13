@@ -1,24 +1,10 @@
-import { useEffect, useRef } from 'react';
+import useDialog from '../useDialog';
 import { CloseIcon } from './icons';
 import RefreshPanel from './RefreshPanel';
 
 export default function SettingsDrawer({ seasons, onClose, onDataChanged }) {
-  const ref = useRef(null);
+  const ref = useDialog(onClose);
   const count = (status) => seasons.filter((s) => s.status === status).length;
-
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
-  useEffect(() => {
-    const previous = document.body.style.overflow;
-    const opener = document.activeElement;
-    document.body.style.overflow = 'hidden';
-    ref.current?.focus();
-    return () => { document.body.style.overflow = previous; opener?.focus?.(); };
-  }, []);
 
   return (
     <div className="drawer-backdrop" onClick={onClose}>

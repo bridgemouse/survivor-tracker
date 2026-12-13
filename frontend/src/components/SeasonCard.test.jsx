@@ -25,3 +25,15 @@ test('un-marking and re-marking a watched season animates the face again', () =>
   rerender(card(watched));
   expect(container.querySelector('.champ')).toHaveClass('revealed');
 });
+
+test('the line under the title says where you stand, and who won once watched', () => {
+  const { container, rerender } = render(card({ themes: ['returnee'] }));
+  const sub = () => container.querySelector('.sub').textContent;
+  expect(sub()).toBe('2009, returnees');
+  rerender(card({ status: 'in_progress' }));
+  expect(sub()).toBe('2009, watching');
+  rerender(card({ status: 'watched', winner_name: 'J.T. Thomas', winner_image: '/img/w.jpg' }));
+  expect(sub()).toBe('2009, won by J.T. Thomas');
+  rerender(card({ status: 'watched' }));
+  expect(sub()).toBe('2009, watched');
+});

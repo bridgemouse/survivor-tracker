@@ -1,7 +1,11 @@
 import { useRef } from 'react';
 import SeasonDetail from './SeasonDetail';
 
-const LABELS = { unwatched: 'Not seen', in_progress: 'Watching', watched: 'Watched' };
+/** Year, then what matters about this season for us. */
+function summary({ year, themes, status, winner_name: winner }) {
+  const note = status === 'watched' ? (winner ? `won by ${winner}` : 'watched') : status === 'in_progress' && 'watching';
+  return [year, themes.includes('returnee') && 'returnees', note].filter(Boolean).join(', ');
+}
 
 export default function SeasonCard({ season, expanded, onToggle, onStatusChanged }) {
   // Only animate a face that takes over from the logo, not every one on page load.
@@ -13,11 +17,7 @@ export default function SeasonCard({ season, expanded, onToggle, onStatusChanged
         <span className="num">{season.number}</span>
         <span className="title">
           {season.title}
-          <span className="sub">
-            {season.year}
-            {season.themes.includes('returnee') && <span className="badge">Returnees</span>}
-            {season.status !== 'unwatched' && <span className="state">{LABELS[season.status]}</span>}
-          </span>
+          <span className="sub">{summary(season)}</span>
         </span>
         {/* The logo holds this spot until the season is watched; then the winner takes it. */}
         <span className="slot">
@@ -27,7 +27,6 @@ export default function SeasonCard({ season, expanded, onToggle, onStatusChanged
             season.logo && <img className="card-logo" src={season.logo} alt="" loading="lazy" />
           )}
         </span>
-        <span className="chev" aria-hidden="true" />
       </button>
       {expanded && <SeasonDetail number={season.number} onStatusChanged={onStatusChanged} />}
     </li>

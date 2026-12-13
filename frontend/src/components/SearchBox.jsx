@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { search } from '../api';
 
-export default function SearchBox({ onJump }) {
+export default function SearchBox({ onJump, onClose }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState([]);
 
@@ -14,7 +14,8 @@ export default function SearchBox({ onJump }) {
 
   return (
     <div className="search">
-      <input type="search" placeholder="Search castaways" value={q} onChange={(e) => setQ(e.target.value)} />
+      <input type="search" placeholder="Search castaways" autoFocus value={q} onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Escape') onClose?.(); }} />
       {results.length > 0 && (
         <ul className="results">
           {results.map((p) => (

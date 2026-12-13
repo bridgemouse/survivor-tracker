@@ -60,3 +60,12 @@ def test_winner_image_only_for_watched_seasons(seeded):
     one, two = spoiler.list_seasons(seeded)
     alice = next(c for c in spoiler.get_season(seeded, 1)["cast"] if c["is_winner"])
     assert one["winner_image"] == alice["image"] and "winner_image" not in two
+
+
+def test_winner_name_is_sent_only_with_watched_seasons(seeded):
+    assert all("winner_name" not in s for s in spoiler.list_seasons(seeded))
+    db.set_status(seeded, 1, "in_progress")
+    assert all("winner_name" not in s for s in spoiler.list_seasons(seeded))
+    db.set_status(seeded, 1, "watched")
+    one, two = spoiler.list_seasons(seeded)
+    assert one["winner_name"] == "Alice" and "winner_name" not in two
