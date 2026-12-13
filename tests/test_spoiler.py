@@ -361,3 +361,10 @@ def test_in_progress_counts_as_unwatched(seeded):
     r = spoiler.get_bio(seeded, pkey(seeded, "Alice"), 1, bio_loader)
     assert r["bio"] == {"available": True, "sections": [], "more_hidden": True}
     assert "ALICE" not in json.dumps(r)
+
+
+def test_editor_comments_already_stored_never_reach_the_bio_or_the_cast(seeded):
+    seeded.execute("UPDATE appearances SET occupation = 'Job<!-- note -->', hometown = 'Town, ST<!-- note -->'")
+    r = spoiler.get_bio(seeded, pkey(seeded, "Alice"), 1, bio_loader)
+    assert (r["facts"]["hometown"], r["facts"]["career"]) == ("Town, ST", "Job")
+    assert "<!--" not in json.dumps(spoiler.get_season(seeded, 1))

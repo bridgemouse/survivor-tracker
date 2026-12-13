@@ -51,8 +51,9 @@ export default function App() {
   const visible = applyFilters(seasons, filters, roads);
   const totals = Object.fromEntries(byEra(seasons).map((era) => [era.name, era]));
   const titleOf = (number) => seasons.find((s) => s.number === number)?.title ?? null;
+  const logoOf = (number) => seasons.find((s) => s.number === number)?.logo ?? null;
   return (
-    <SeasonNav.Provider value={{ jump, titleOf }}>
+    <SeasonNav.Provider value={{ jump, titleOf, logoOf }}>
     <div className="app">
       <header>
         <div className="masthead">

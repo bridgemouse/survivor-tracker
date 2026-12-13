@@ -41,6 +41,7 @@ def infobox_fields(text, name):
 
 
 def clean_wiki(value):
+    value = re.sub(r"<!--.*?-->", "", value, flags=re.S)
     value = re.sub(r"<ref[^>]*/>", "", value)
     value = re.sub(r"<ref[^>]*>.*?</ref>", "", value, flags=re.S)
     value = re.sub(r"\{\{wp\|([^|}]+)(?:\|([^}]+))?\}\}", lambda m: m.group(2) or m.group(1), value)

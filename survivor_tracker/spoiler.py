@@ -84,13 +84,18 @@ def _watched_seasons_by_person(conn):
     return by_person
 
 
+def _plain(value):
+    """Stored scrape text as shown: rows saved before a parser fix can still carry wiki markup."""
+    return parse.clean_wiki(value or "") or None
+
+
 def _cast_item(row, watched_by_person, season_number):
     return {
         "person_key": row["person_key"],
         "name": row["name"],
         "age": row["age"],
-        "hometown": row["hometown"],
-        "occupation": row["occupation"],
+        "hometown": _plain(row["hometown"]),
+        "occupation": _plain(row["occupation"]),
         "image": _image(row["image_path"]),
         "tribe": {"name": row["tribe_name"], "color": row["tribe_color"], "text_color": row["tribe_text"]}
         if row["tribe_name"] else None,
@@ -265,8 +270,8 @@ def get_bio(conn, person_key, season_number, load_wikitext, reveal=False):
     facts = {
         "age_when_aired": appearance["age"],
         "birthdate": bio_parse.parse_birthdate(wikitext) if wikitext else None,
-        "hometown": appearance["hometown"] or infobox_hometown,
-        "career": appearance["occupation"] or infobox_career,
+        "hometown": _plain(appearance["hometown"]) or infobox_hometown,
+        "career": _plain(appearance["occupation"]) or infobox_career,
     }
 
     sections, hidden = [], False

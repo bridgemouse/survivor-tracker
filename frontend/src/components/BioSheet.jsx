@@ -13,6 +13,34 @@ function formatBirthdate(iso) {
   return new Date(y, m - 1, d).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
+function AlsoPlayed({ numbers, onPick }) {
+  const { titleOf, logoOf } = useContext(SeasonNav);
+  return (
+    <section className="also-played" aria-label="Also played">
+      <h3>Also played</h3>
+      <ul>
+        {numbers.map((n) => {
+          const label = `Season ${n}`;
+          const title = titleOf(n) ?? label;
+          const logo = logoOf(n);
+          return (
+            <li key={n}>
+              <button onClick={() => onPick(n)}>
+                <span className="also-logo">{logo && <img src={logo} alt="" />}</span>
+                <span className="also-name">
+                  <span>{title}</span>
+                  {title !== label && <small>{label}</small>}
+                </span>
+                <NextIcon />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 function Fact({ label, value }) {
   return (
     <div>
@@ -95,7 +123,6 @@ export default function BioSheet({ person, season, returnFocusTo, onClose, onPre
   const others = person.other_watched_seasons ?? [];
   // Places only arrive with watched casts.
   const place = person.is_winner ? 'Sole Survivor' : person.finish_position && `${ordinal(person.finish_position)} place`;
-  const where = `Season ${season.number}, ${season.title}${place ? `. ${place}.` : ''}`;
   return (
     <div className="sheet-backdrop" data-testid="sheet-backdrop" onClick={onClose}>
       <div
@@ -129,16 +156,9 @@ export default function BioSheet({ person, season, returnFocusTo, onClose, onPre
             ) : <div className="silhouette" />}
             <div>
               <h2>{person.name}</h2>
-              <p className="muted">{where}</p>
-              {others.length > 0 && (nav.jump ? (
-                <div className="also-row">
-                  {others.map((n) => (
-                    <button key={n} className="also" onClick={() => { onClose(); nav.jump(n); }}>Also in {nav.titleOf(n) ?? `S${n}`}</button>
-                  ))}
-                </div>
-              ) : (
-                <p className="muted">Also on {others.map((n) => `S${n}`).join(', ')}</p>
-              ))}
+              {place && <span className={person.is_winner ? 'badge winner' : 'badge'}>{place}</span>}
+              <p className="sheet-season">{season.title}</p>
+              <p className="muted sheet-number">Season {season.number}</p>
             </div>
             <button className="icon-btn" aria-label="Close" onClick={onClose}><CloseIcon /></button>
           </header>
@@ -155,11 +175,12 @@ export default function BioSheet({ person, season, returnFocusTo, onClose, onPre
           {phase === 'ready' && data && (
             <>
               <dl className="facts">
-                <Fact label="Age when aired" value={data.facts.age_when_aired} />
-                <Fact label="Birthdate" value={formatBirthdate(data.facts.birthdate)} />
+                <Fact label="Age" value={data.facts.age_when_aired} />
+                <Fact label="Born" value={formatBirthdate(data.facts.birthdate)} />
                 <Fact label="Hometown" value={data.facts.hometown} />
                 <Fact label="Career" value={data.facts.career} />
               </dl>
+              {others.length > 0 && nav.jump && <AlsoPlayed numbers={others} onPick={(n) => { onClose(); nav.jump(n); }} />}
               {bio.more_hidden && (
                 <div className="spoiler-warning" role="note">
                   <strong>Spoiler warning.</strong>

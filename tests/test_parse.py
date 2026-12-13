@@ -83,3 +83,7 @@ def test_parse_castaway_runner_up_place():
 
 def test_clean_wiki_joins_br_cleanly():
     assert parse.clean_wiki("Office Assistant;<br />Case Manager") == "Office Assistant; Case Manager"
+
+
+def test_clean_wiki_drops_editor_comments():
+    assert parse.clean_wiki("Guide;<br />Designer<!-- from the\n<br> chyron -->") == "Guide; Designer"

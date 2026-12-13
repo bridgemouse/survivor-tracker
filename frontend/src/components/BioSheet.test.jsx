@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import BioSheet from './BioSheet';
@@ -27,14 +27,14 @@ afterEach(() => vi.resetAllMocks());
 test('facts load with the visible sections, and the person header shows season and other seasons', async () => {
   api.getBio.mockResolvedValue({ ...gated, bio: { ...gated.bio, more_hidden: false } });
   open();
-  expect(await screen.findByText('Age when aired')).toBeInTheDocument();
+  expect(await screen.findByText('Age')).toBeInTheDocument();
   expect(screen.getByText('27')).toBeInTheDocument();
   expect(screen.getByText('May 17, 1990')).toBeInTheDocument();
   expect(screen.getByText('Town, ST')).toBeInTheDocument();
   expect(screen.getByText('Chef')).toBeInTheDocument();
   expect(screen.getByText('Visible profile text.')).toBeInTheDocument();
-  expect(screen.getByText(/season 1, one/i)).toBeInTheDocument();
-  expect(screen.getByText(/also on s31/i)).toBeInTheDocument();
+  expect(screen.getByText('One')).toBeInTheDocument();
+  expect(screen.getByText('Season 1')).toBeInTheDocument();
   expect(screen.queryByText(/spoiler warning/i)).not.toBeInTheDocument();
   expect(api.getBio).toHaveBeenCalledWith('k1', 1, false);
 });
@@ -75,13 +75,13 @@ test('an error offers retry', async () => {
   open();
   expect(await screen.findByText(/could not load this bio/i)).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
-  expect(await screen.findByText('Age when aired')).toBeInTheDocument();
+  expect(await screen.findByText('Age')).toBeInTheDocument();
 });
 
 test('an unavailable bio still shows the facts', async () => {
   api.getBio.mockResolvedValue({ facts, bio: { available: false, more_hidden: false, sections: [] }, revealed: false });
   open();
-  expect(await screen.findByText('Age when aired')).toBeInTheDocument();
+  expect(await screen.findByText('Age')).toBeInTheDocument();
   expect(screen.getByText(/bio unavailable/i)).toBeInTheDocument();
 });
 
@@ -91,7 +91,7 @@ test('missing facts show a dash', async () => {
     bio: { available: true, more_hidden: false, sections: [] }, revealed: false,
   });
   open();
-  await screen.findByText('Birthdate');
+  await screen.findByText('Born');
   expect(screen.getAllByText('—')).toHaveLength(4);
 });
 
@@ -99,7 +99,7 @@ test('Escape, backdrop tap, close button and swipe down all close; taps inside d
   api.getBio.mockResolvedValue(gated);
   const onClose = vi.fn();
   open({ onClose });
-  await screen.findByText('Age when aired');
+  await screen.findByText('Age');
 
   await userEvent.click(screen.getByRole('dialog'));
   expect(onClose).not.toHaveBeenCalled();
@@ -128,7 +128,7 @@ test('locks page scroll while open and returns focus to the tapped headshot on c
   const trigger = document.createElement('button');
   document.body.appendChild(trigger);
   const view = open({ returnFocusTo: trigger });
-  await screen.findByText('Age when aired');
+  await screen.findByText('Age');
   expect(document.body.style.overflow).toBe('hidden');
   view.unmount();
   expect(document.body.style.overflow).toBe('');
@@ -136,17 +136,49 @@ test('locks page scroll while open and returns focus to the tapped headshot on c
   trigger.remove();
 });
 
-test('with season navigation, other seasons are buttons that jump there', async () => {
+const nav = {
+  jump: vi.fn(),
+  titleOf: (n) => ({ 31: 'Cambodia', 34: 'Game Changers' })[n] ?? null,
+  logoOf: (n) => (n === 31 ? '/img/logos/31.png' : null),
+};
+const inSeasonList = (who, onClose = () => {}) => (
+  <SeasonNav.Provider value={nav}>
+    <BioSheet person={who} season={season} returnFocusTo={null} onClose={onClose} />
+  </SeasonNav.Provider>
+);
+
+test('the finish is a badge of its own, apart from the season', () => {
   api.getBio.mockResolvedValue(gated);
-  const jump = vi.fn();
+  const view = render(inSeasonList({ ...person, finish_position: 3 }));
+  expect(screen.getByText('3rd place')).toHaveClass('badge');
+  view.rerender(inSeasonList({ ...person, finish_position: 1, is_winner: true }));
+  expect(screen.getByText('Sole Survivor')).toHaveClass('badge', 'winner');
+  view.rerender(inSeasonList(person));
+  expect(view.container.querySelector('.badge')).toBeNull();
+});
+
+test('other seasons are listed under the facts, with logos, and jump there', async () => {
+  api.getBio.mockResolvedValue(gated);
+  nav.jump = vi.fn();
   const onClose = vi.fn();
-  render(
-    <SeasonNav.Provider value={{ jump, titleOf: (n) => (n === 31 ? 'Cambodia' : null) }}>
-      <BioSheet person={{ ...person, finish_position: 3 }} season={season} returnFocusTo={null} onClose={onClose} />
-    </SeasonNav.Provider>,
-  );
-  expect(screen.getByText('Season 1, One. 3rd place.')).toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: 'Also in Cambodia' }));
+  render(inSeasonList({ ...person, other_watched_seasons: [31, 34] }, onClose));
+  const facts = (await screen.findByText('Hometown')).closest('dl');
+  const played = screen.getByRole('region', { name: 'Also played' });
+  expect(facts.compareDocumentPosition(played) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  const rows = within(played).getAllByRole('button');
+  expect(rows.map((r) => r.textContent)).toEqual(['CambodiaSeason 31', 'Game ChangersSeason 34']);
+  expect(rows[0].querySelector('img')).toHaveAttribute('src', '/img/logos/31.png');
+  expect(rows[1].querySelector('img')).toBeNull();
+
+  await userEvent.click(rows[0]);
   expect(onClose).toHaveBeenCalled();
-  expect(jump).toHaveBeenCalledWith(31);
+  expect(nav.jump).toHaveBeenCalledWith(31);
+});
+
+test('someone with no other watched season has no Also played list', async () => {
+  api.getBio.mockResolvedValue(gated);
+  render(inSeasonList({ ...person, other_watched_seasons: [] }));
+  await screen.findByText('Hometown');
+  expect(screen.queryByRole('region', { name: 'Also played' })).not.toBeInTheDocument();
 });
