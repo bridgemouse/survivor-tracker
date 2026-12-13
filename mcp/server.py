@@ -63,7 +63,7 @@ def search_person(query):
 
 def refresh_data():
     """Re-run the scraper. Returns the job status (counts only)."""
-    started = _call("POST", "/api/refresh")
+    started = _call("POST", "/api/refresh", json={})
     if isinstance(started, dict) and started.get("error") not in (None, "refresh already running"):
         return started
     return {"status": _call("GET", "/api/refresh/status")}

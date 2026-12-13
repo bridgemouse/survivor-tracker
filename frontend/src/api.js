@@ -14,7 +14,8 @@ export const setStatus = (n, status) =>
   });
 export const getRoads = () => request('/api/roads');
 export const search = (q) => request(`/api/search?q=${encodeURIComponent(q)}`);
-export const startRefresh = () => request('/api/refresh', { method: 'POST' });
+export const startRefresh = () =>
+  request('/api/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 export const getRefreshStatus = () => request('/api/refresh/status');
 export const getBio = (personKey, season, reveal = false) =>
   request(`/api/people/${encodeURIComponent(personKey)}/bio?season=${season}&reveal=${reveal ? 1 : 0}`);

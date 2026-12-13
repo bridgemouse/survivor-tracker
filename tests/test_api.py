@@ -62,7 +62,7 @@ def test_search(client):
 
 
 def test_refresh_flow_is_counts_only(client):
-    assert client.post("/api/refresh").status_code == 202
+    assert client.post("/api/refresh", json={}).status_code == 202
     for _ in range(50):
         status = client.get("/api/refresh/status").json()
         if status["state"] != "running":
@@ -89,7 +89,7 @@ def test_refresh_status_endpoint_does_not_leak_wiki_error_text(tmp_path):
     def boom():
         raise err
     c = TestClient(api.create_app(db_path, tmp_path / "images", runner=boom))
-    assert c.post("/api/refresh").status_code == 202
+    assert c.post("/api/refresh", json={}).status_code == 202
     for _ in range(200):
         body = c.get("/api/refresh/status")
         if body.json()["state"] != "running":
@@ -109,7 +109,7 @@ def test_default_runner_wires_progress_into_status(tmp_path, monkeypatch):
         return {"seasons": 12, "people": 0, "images": 0}
     monkeypatch.setattr(api.scrape, "run_default", fake_run_default)
     c = TestClient(api.create_app(tmp_path / "t.db", tmp_path / "images"))
-    assert c.post("/api/refresh").status_code == 202
+    assert c.post("/api/refresh", json={}).status_code == 202
     for _ in range(200):
         body = c.get("/api/refresh/status").json()
         if body.get("progress"):
@@ -194,3 +194,17 @@ def test_bio_route_survives_wiki_failure(tmp_path):
     key = season1_key(client, "Alice")
     body = client.get(f"/api/people/{key}/bio?season=1").json()
     assert body["bio"]["available"] is False and body["facts"]["age_when_aired"] == 30
+
+
+def test_refresh_rejects_requests_a_foreign_page_could_send(client):
+    assert client.post("/api/refresh").status_code == 415
+    assert client.post("/api/refresh", content="x", headers={"Content-Type": "text/plain"}).status_code == 415
+
+
+def test_security_headers_and_no_public_api_docs(client):
+    r = client.get("/api/seasons")
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["referrer-policy"] == "no-referrer"
+    assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        assert client.get(path).status_code == 404, path

@@ -12,6 +12,14 @@ from .wiki import WikiClient
 
 Status = Literal["unwatched", "in_progress", "watched"]
 
+# Scripts, styles, images and fonts all come from this server. Inline styles carry tribe colours.
+SECURITY_HEADERS = {
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+                               "font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
+
 
 class StatusBody(BaseModel):
     status: Status
@@ -32,11 +40,12 @@ def create_app(db_path, images_dir, frontend_dir=None, runner=None, meta_path="s
     job = RefreshJob(runner)
     wiki = wiki or WikiClient()
 
-    app = FastAPI(title="Survivor Tracker")
+    app = FastAPI(title="Survivor Tracker", docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
     async def no_store_for_api(request: Request, call_next):
         response = await call_next(request)
+        response.headers.update(SECURITY_HEADERS)
         if request.url.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
         return response
@@ -118,7 +127,10 @@ def create_app(db_path, images_dir, frontend_dir=None, runner=None, meta_path="s
         return FileResponse(path)
 
     @app.post("/api/refresh")
-    def start_refresh():
+    def start_refresh(request: Request):
+        # A JSON content type forces a CORS preflight, so other websites cannot trigger a refresh.
+        if not request.headers.get("content-type", "").startswith("application/json"):
+            return JSONResponse({"detail": "send Content-Type: application/json"}, status_code=415)
         if not job.start():
             return JSONResponse({"detail": "refresh already running"}, status_code=409)
         return JSONResponse({"started": True}, status_code=202)

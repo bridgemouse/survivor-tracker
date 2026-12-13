@@ -94,6 +94,8 @@ input::placeholder { color:var(--mist); }
 .spoiler-warning .chip { border-color:var(--sand); color:var(--sand); }
 .spoiler-warning .error { color:#ffb4a2; }
 .sheet-body > div:not(.spoiler-warning) > .chip { border-color:var(--ink); color:var(--ink); }
+.credit { margin:0 0 8px; font-size:.75rem; }
+.credit a { color:inherit; }
 .bio-section h3 { margin:18px 0 6px; font:700 1.35rem/1.1 var(--display); }
 .bio-section p { margin:0 0 11px; line-height:1.55; }
 .bio-section ul { margin:0 0 11px; padding-left:20px; }

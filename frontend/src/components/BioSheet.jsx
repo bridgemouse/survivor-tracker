@@ -106,7 +106,7 @@ export default function BioSheet({ person, season, returnFocusTo, onClose, onPre
           onPointerDown={(e) => {
             if (e.target.closest?.('button')) return; // capturing would swallow the button's click
             startY.current = e.clientY;
-            e.currentTarget.setPointerCapture?.(e.pointerId);
+            try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* pointer already gone */ }
           }}
           onPointerUp={(e) => {
             if (startY.current != null && e.clientY - startY.current > SWIPE_CLOSE_PX) onClose();
@@ -158,6 +158,11 @@ export default function BioSheet({ person, season, returnFocusTo, onClose, onPre
                 </div>
               )}
               {!bio.available && <p className="muted">Bio unavailable right now.</p>}
+              {bio.sections.length > 0 && (
+                <p className="muted credit">
+                  Bio text from the Survivor Wiki, <a href="https://www.fandom.com/licensing" target="_blank" rel="noreferrer">CC BY-SA</a>.
+                </p>
+              )}
               {bio.sections.map((s, i) => (
                 <section className="bio-section" key={`${s.title ?? 'lead'}-${i}`}>
                   {s.title && <h3>{s.title}</h3>}

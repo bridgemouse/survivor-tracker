@@ -108,6 +108,8 @@ DEPLOY_DIR=survivor-tracker
 
 ## Content and credits
 
+**Check the terms before you run a refresh.** The app reads the wiki through its public API, slowly and with an identifying user agent, but Fandom's Terms of Use restrict automated collection of content. Read the [current terms](https://www.fandom.com/terms-of-use) and decide for yourself; you are responsible for how you use it.
+
 - *Survivor*, its logos, photographs and episode content belong to CBS and the show's producers. "Survivor" is their trademark.
 - **This repository contains no show artwork, photographs or biographies.** When you run a refresh, your own copy downloads them from the [Survivor Wiki](https://survivor.fandom.com) for personal use.
 - Wiki text is available under [CC BY-SA](https://www.fandom.com/licensing). Some profile text on the wiki was copied from CBS and is not covered by that licence.

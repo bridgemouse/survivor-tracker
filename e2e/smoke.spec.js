@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 
 test('cards, cast strip, bio sheet with spoiler gating, status, locked season, search', async ({ page }) => {
+  const blocked = [];
+  page.on('console', (m) => { if (/Content Security Policy|Refused to/i.test(m.text())) blocked.push(m.text()); });
   await page.goto('/');
   await expect(page.getByText('Borneo')).toBeVisible();
 
@@ -75,4 +77,6 @@ test('cards, cast strip, bio sheet with spoiler gating, status, locked season, s
   await page.getByPlaceholder('Search castaways').fill('ben');
   await expect(page.getByRole('button', { name: /S1 Borneo/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /S2/ })).toHaveCount(0);
+
+  expect(blocked).toEqual([]); // nothing the app needs is blocked by its own policy
 });

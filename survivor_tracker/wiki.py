@@ -7,7 +7,7 @@ import httpx
 from . import parse
 
 API = "https://survivor.fandom.com/api.php"
-USER_AGENT = "survivor-tracker/0.1 (personal homelab project)"
+USER_AGENT = "survivor-tracker/0.1 (+https://github.com/bridgemouse/survivor-tracker)"
 BATCH = 20
 ATTEMPTS = 3
 MAX_RETRY_AFTER = 30.0
