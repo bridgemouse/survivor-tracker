@@ -4,6 +4,16 @@ A self-hosted, spoiler-safe tracker for the US version of *Survivor*. Keep track
 
 This is an unofficial fan project. It is not affiliated with or endorsed by CBS, Paramount, or the makers of *Survivor*. See [Content and credits](#content-and-credits).
 
+## Screenshots
+
+<p>
+  <img src="docs/screenshots/home.png" width="260" alt="Season list with progress torches, the season being watched and winners of finished seasons">
+  <img src="docs/screenshots/season.png" width="260" alt="An opened returnee season with its cast in finish order and starting tribe colours">
+  <img src="docs/screenshots/bio.png" width="260" alt="A castaway page with facts, other seasons played and a spoiler warning">
+</p>
+
+The names, seasons and artwork in these screenshots are invented demo data.
+
 ## Features
 
 - Every US season in one list, each with its logo until you finish it, then its winner.
