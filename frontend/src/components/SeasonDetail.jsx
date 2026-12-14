@@ -35,6 +35,7 @@ export default function SeasonDetail({ number, onStatusChanged }) {
   const where = [season.location, season.status === 'watched' && 'Cast in finish order'].filter(Boolean).join('. ');
   return (
     <div className="detail">
+      {season.themes?.includes('returnee') && <span className="badge returnee">Returnee season</span>}
       {!season.locked && where && <p className="muted where">{where}</p>}
       {season.locked ? (
         <div className="locked-card">

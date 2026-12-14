@@ -5,6 +5,8 @@ test('cards, cast strip, bio sheet with spoiler gating, status, locked season, s
   page.on('console', (m) => { if (/Content Security Policy|Refused to/i.test(m.text())) blocked.push(m.text()); });
   await page.goto('/');
   await expect(page.getByText('Borneo')).toBeVisible();
+  // One-digit numbers sit in the middle of the number column
+  await expect(page.locator('.card-head .num').first()).toHaveCSS('text-align', 'center');
 
   // Unwatched season: the strip shows names, no winner label
   await page.getByRole('button', { name: /Borneo/ }).click();
@@ -30,7 +32,7 @@ test('cards, cast strip, bio sheet with spoiler gating, status, locked season, s
   // Single-season player in a watched season: facts and full bio, no warning
   await page.getByRole('button', { name: 'Cy Gamma' }).click();
   const sheet = page.getByRole('dialog', { name: /bio$/ });
-  await expect(sheet.getByText('Age', { exact: true })).toBeVisible();
+  await expect(sheet.getByText('Age at filming')).toBeVisible();
   await expect(sheet.getByText('May 17, 1990')).toBeVisible();
   await expect(sheet.getByText('Cy Gamma SURVIVOR text.')).toBeVisible();
   await expect(sheet.getByText('Spoiler warning.')).toHaveCount(0);
@@ -53,7 +55,7 @@ test('cards, cast strip, bio sheet with spoiler gating, status, locked season, s
   // Player in an unwatched season: facts load, the bio is gated behind a warning
   await page.getByRole('button', { name: /Outback/ }).click();
   await page.getByRole('button', { name: 'Dee Delta' }).click();
-  await expect(sheet.getByText('Age', { exact: true })).toBeVisible();
+  await expect(sheet.getByText('Age at filming')).toBeVisible();
   await expect(sheet.getByText('Spoiler warning.')).toBeVisible();
   await expect(sheet.getByText('Dee Delta SURVIVOR text.')).toHaveCount(0);
   await sheet.getByRole('button', { name: 'Show full bio anyway' }).click();

@@ -27,7 +27,7 @@ afterEach(() => vi.resetAllMocks());
 test('facts load with the visible sections, and the person header shows season and other seasons', async () => {
   api.getBio.mockResolvedValue({ ...gated, bio: { ...gated.bio, more_hidden: false } });
   open();
-  expect(await screen.findByText('Age')).toBeInTheDocument();
+  expect(await screen.findByText('Age at filming')).toBeInTheDocument();
   expect(screen.getByText('27')).toBeInTheDocument();
   expect(screen.getByText('May 17, 1990')).toBeInTheDocument();
   expect(screen.getByText('Town, ST')).toBeInTheDocument();
@@ -75,13 +75,13 @@ test('an error offers retry', async () => {
   open();
   expect(await screen.findByText(/could not load this bio/i)).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
-  expect(await screen.findByText('Age')).toBeInTheDocument();
+  expect(await screen.findByText('Age at filming')).toBeInTheDocument();
 });
 
 test('an unavailable bio still shows the facts', async () => {
   api.getBio.mockResolvedValue({ facts, bio: { available: false, more_hidden: false, sections: [] }, revealed: false });
   open();
-  expect(await screen.findByText('Age')).toBeInTheDocument();
+  expect(await screen.findByText('Age at filming')).toBeInTheDocument();
   expect(screen.getByText(/bio unavailable/i)).toBeInTheDocument();
 });
 
@@ -99,7 +99,7 @@ test('Escape, backdrop tap, close button and swipe down all close; taps inside d
   api.getBio.mockResolvedValue(gated);
   const onClose = vi.fn();
   open({ onClose });
-  await screen.findByText('Age');
+  await screen.findByText('Age at filming');
 
   await userEvent.click(screen.getByRole('dialog'));
   expect(onClose).not.toHaveBeenCalled();
@@ -128,7 +128,7 @@ test('locks page scroll while open and returns focus to the tapped headshot on c
   const trigger = document.createElement('button');
   document.body.appendChild(trigger);
   const view = open({ returnFocusTo: trigger });
-  await screen.findByText('Age');
+  await screen.findByText('Age at filming');
   expect(document.body.style.overflow).toBe('hidden');
   view.unmount();
   expect(document.body.style.overflow).toBe('');

@@ -2,9 +2,9 @@ import { useRef } from 'react';
 import SeasonDetail from './SeasonDetail';
 
 /** Year, then what matters about this season for us. */
-function summary({ year, themes, status, winner_name: winner }) {
+function summary({ year, status, winner_name: winner }) {
   const note = status === 'watched' ? (winner ? `won by ${winner}` : 'watched') : status === 'in_progress' && 'watching';
-  return [year, themes.includes('returnee') && 'returnees', note].filter(Boolean).join(', ');
+  return [year, note].filter(Boolean).join(', ');
 }
 
 export default function SeasonCard({ season, expanded, onToggle, onStatusChanged }) {

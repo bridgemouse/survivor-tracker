@@ -175,7 +175,7 @@ export default function BioSheet({ person, season, returnFocusTo, onClose, onPre
           {phase === 'ready' && data && (
             <>
               <dl className="facts">
-                <Fact label="Age" value={data.facts.age_when_aired} />
+                <Fact label="Age at filming" value={data.facts.age_when_aired} />
                 <Fact label="Born" value={formatBirthdate(data.facts.birthdate)} />
                 <Fact label="Hometown" value={data.facts.hometown} />
                 <Fact label="Career" value={data.facts.career} />

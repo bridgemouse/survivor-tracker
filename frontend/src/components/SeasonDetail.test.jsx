@@ -89,3 +89,13 @@ test('tapping a headshot opens the bio sheet for that person and closing returns
   await userEvent.click(screen.getByRole('button', { name: 'Close' }));
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
+
+test.each([
+  ['a returnee season', ['returnee'], 1],
+  ['any other season', [], 0],
+])('%s carries the returnee badge or not', async (_, themes, count) => {
+  api.getSeason.mockResolvedValue({ ...base, themes, cast });
+  render(<SeasonDetail number={1} onStatusChanged={() => {}} />);
+  await screen.findByText('Alice');
+  expect(screen.queryAllByText('Returnee season')).toHaveLength(count);
+});

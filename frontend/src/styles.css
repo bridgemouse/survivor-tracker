@@ -43,7 +43,7 @@ input::placeholder { color:var(--mist); }
 .card { border-bottom:1px solid var(--reef-line); scroll-margin-top:72px; }
 .card.open { background:var(--reef); margin:0 -14px; padding:0 14px; }
 .card-head { width:100%; display:flex; align-items:center; gap:12px; background:none; border:0; color:var(--foam); padding:8px 0; min-height:72px; text-align:left; font-size:1rem; }
-.card-head .num { width:2.3ch; flex:none; text-align:right; color:var(--mist); font:700 2.1rem/1 var(--display); font-variant-numeric:tabular-nums; }
+.card-head .num { width:2.3ch; flex:none; text-align:center; color:var(--mist); font:700 2.1rem/1 var(--display); font-variant-numeric:tabular-nums; }
 .card.watched .num { color:var(--idol); }
 .card.in_progress .num, .card.in_progress .sub { color:var(--sand); }
 .card-head .title { flex:1; min-width:0; font:700 1.4rem/1.05 var(--display); }
@@ -51,6 +51,7 @@ input::placeholder { color:var(--mist); }
 .champ { width:54px; height:54px; border-radius:50%; overflow:hidden; border:2px solid var(--idol); flex:none; }
 .champ img { display:block; width:100%; height:100%; object-fit:cover; object-position:50% 8%; }
 .where { margin:0 0 10px; }
+.badge.returnee { background:var(--sand); color:var(--ink); margin:0 0 8px; }
 .detail { padding:0 0 14px; animation:fold-down .2s ease-out; }
 @keyframes fold-down { from { opacity:0; transform:translateY(-6px); } to { opacity:1; transform:none; } }
 .locked-card { display:flex; flex-direction:column; align-items:center; text-align:center; color:var(--mist); padding:6px 10px 16px; }
@@ -99,7 +100,7 @@ input::placeholder { color:var(--mist); }
 .facts { margin:0 0 14px; border-top:2px solid var(--ink); border-bottom:2px solid var(--ink); }
 .facts > div { display:flex; gap:12px; align-items:baseline; padding:7px 0; border-bottom:1px solid rgba(43,31,18,.22); }
 .facts > div:last-child { border-bottom:0; }
-.facts dt { width:76px; flex:none; color:var(--ink-soft); font-size:.82rem; }
+.facts dt { width:92px; flex:none; color:var(--ink-soft); font-size:.82rem; }
 .facts dd { margin:0; min-width:0; font-weight:700; }
 .also-played { margin:0 0 16px; }
 .also-played h3 { margin:0 0 8px; font:700 1.2rem/1 var(--display); }
