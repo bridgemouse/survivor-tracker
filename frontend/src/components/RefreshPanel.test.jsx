@@ -33,3 +33,23 @@ test('a failing poll does not crash and the next poll recovers', async () => {
   await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
   expect(onDone).toHaveBeenCalled();
 });
+
+test('the summary mentions episode data', async () => {
+  api.getRefreshStatus.mockResolvedValue({
+    state: 'done', last_refresh_at: null,
+    summary: { seasons: 51, people: 0, images: 0, episodes: { ready: 49, incomplete: 2 } },
+  });
+  render(<RefreshPanel onDone={() => {}} />);
+  expect(await screen.findByText(/Episode data for 49 seasons/)).toBeInTheDocument();
+  expect(screen.getByText(/2 seasons incomplete/)).toBeInTheDocument();
+});
+
+test('a failed episode import is named but does not fail the refresh', async () => {
+  api.getRefreshStatus.mockResolvedValue({
+    state: 'done', last_refresh_at: null,
+    summary: { seasons: 51, people: 0, images: 0, episodes: { error: 'network error contacting episode data' } },
+  });
+  render(<RefreshPanel onDone={() => {}} />);
+  expect(await screen.findByText(/Episode data failed: network error contacting episode data/)).toBeInTheDocument();
+  expect(screen.getByText(/Done: 51 seasons/)).toBeInTheDocument();
+});

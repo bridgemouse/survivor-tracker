@@ -33,6 +33,15 @@ export default function RefreshPanel({ onDone }) {
       {status?.state === 'done' && status.summary && (
         <span className="muted">Done: {status.summary.seasons} seasons, {status.summary.people} new people, {status.summary.images} new images</span>
       )}
+      {status?.state === 'done' && status.summary?.episodes?.error && (
+        <span className="error">Episode data failed: {status.summary.episodes.error}</span>
+      )}
+      {status?.state === 'done' && status.summary?.episodes?.ready !== undefined && (
+        <span className="muted">
+          Episode data for {status.summary.episodes.ready} seasons
+          {status.summary.episodes.incomplete > 0 && `, ${status.summary.episodes.incomplete} seasons incomplete`}
+        </span>
+      )}
       {status?.state === 'failed' && <span className="error">Failed: {status.error}</span>}
     </div>
   );

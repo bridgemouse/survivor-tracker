@@ -63,7 +63,7 @@ export default function App() {
         </div>
         {searching && <SearchBox onJump={jump} onClose={closeSearch} />}
         <SeasonTrail seasons={seasons} onOpen={() => setBrowsing(true)} />
-        <NowWatching seasons={seasons} />
+        <NowWatching seasons={seasons} onChanged={load} />
       </header>
       <ListControls filters={filters} roads={roads} onChange={setFilters} onOpenFilters={() => setFiltering(true)} />
       {error && <p className="error">Could not load seasons: {error}</p>}

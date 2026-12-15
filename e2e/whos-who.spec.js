@@ -1,0 +1,56 @@
+import { test, expect } from '@playwright/test';
+
+test('who’s who: finish episodes, step back, skip ahead, finish the season', async ({ page }) => {
+  await page.goto('/');
+  // Other specs may leave a second season in progress; pick ours.
+  await page.getByRole('region', { name: 'Now watching' }).getByRole('button', { name: 'Coral Reach' }).click();
+  await page.getByRole('button', { name: 'Who’s who' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Who’s who, Coral Reach' });
+
+  // Episode 1: everyone is in, nobody is out
+  await expect(dialog.getByText('Episode 1', { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: /Tala/ })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Out of the game' })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Ina Joss, Tala' })).toBeVisible();
+
+  // Finishing episode 1 shows who left in it
+  await dialog.getByRole('button', { name: 'Finished episode 1' }).click();
+  await expect(dialog.getByText('Episode 2', { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Ina Joss, out in episode 1' })).toBeVisible();
+  await expect(dialog.getByText('Ep 1', { exact: true })).toBeVisible();
+
+  // Stepping back hides it again
+  await dialog.getByRole('button', { name: 'Previous episode' }).click();
+  await expect(dialog.getByText('Episode 1', { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Out of the game' })).toHaveCount(0);
+
+  // The swap in episode 3 only shows once episode 3 is finished
+  await dialog.getByRole('button', { name: /^Episode 1/ }).click();
+  await dialog.getByLabel('Skip ahead to episode').fill('3');
+  await dialog.getByRole('button', { name: 'Go' }).click();
+  await dialog.getByRole('button', { name: 'Show episode 3' }).click();
+  await expect(dialog.getByText('Episode 3', { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Gia Hart, Tala' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Finished episode 3' }).click();
+  await expect(dialog.getByRole('button', { name: 'Gia Hart, Moku' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Pru Quill, out in episode 3' })).toBeVisible();
+
+  // A face opens the bio; Escape closes only the bio
+  await dialog.getByRole('button', { name: 'Gia Hart, Moku' }).click();
+  const sheet = page.getByRole('dialog', { name: /bio$/ });
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+
+  // Finish the season
+  await dialog.getByRole('button', { name: 'Finished episode 4' }).click();
+  await dialog.getByRole('button', { name: 'Finished episode 5' }).click();
+  await expect(dialog.getByText('That was the last episode.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Mark season watched' })).toBeVisible();
+});
+
+test('who’s who is refused for a season that is not in progress', async ({ request }) => {
+  const res = await request.get('/api/seasons/1/whos-who');
+  expect(res.status()).toBe(409);
+});

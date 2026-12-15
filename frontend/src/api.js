@@ -13,6 +13,13 @@ export const setStatus = (n, status) =>
     body: JSON.stringify({ status }),
   });
 export const getRoads = () => request('/api/roads');
+export const getWhosWho = (n) => request(`/api/seasons/${n}/whos-who`);
+export const setEpisode = (n, episode, confirm = false) =>
+  request(`/api/seasons/${n}/episode`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ episode, confirm }),
+  });
 export const search = (q) => request(`/api/search?q=${encodeURIComponent(q)}`);
 export const startRefresh = () =>
   request('/api/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });

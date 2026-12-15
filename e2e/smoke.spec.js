@@ -81,7 +81,7 @@ test('cards, cast strip, bio sheet with spoiler gating, status, locked season, s
   await expect(page.locator('.card')).toHaveCount(1);
   await expect(page.locator('.card')).toContainText('Borneo');
   await page.getByRole('button', { name: 'Remove filter: Winners' }).click();
-  await expect(page.locator('.card')).toHaveCount(3);
+  await expect(page.locator('.card')).toHaveCount(4);
 
   // Season 3 is locked until watched
   await page.getByRole('button', { name: /Winners/ }).click();
