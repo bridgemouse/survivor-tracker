@@ -8,7 +8,7 @@ from .scrape import ScrapeError
 log = logging.getLogger(__name__)
 
 
-def describe_error(exc):
+def describe_error(exc, source="wiki"):
     """Name-free, one-line description of a refresh failure.
 
     httpx error text embeds the request URL (which lists cast names in finish order),
@@ -20,10 +20,10 @@ def describe_error(exc):
     if isinstance(exc, httpx.HTTPStatusError):
         code = exc.response.status_code
         log.error("refresh failed: %s status=%s", type(exc).__name__, code)
-        return f"wiki returned HTTP {code}"
+        return f"{source} returned HTTP {code}"
     if isinstance(exc, httpx.HTTPError):
         log.error("refresh failed: %s", type(exc).__name__)
-        return "network error contacting wiki"
+        return f"network error contacting {source}"
     log.error("refresh failed: %s", type(exc).__name__)
     return "unexpected error (see server log)"
 

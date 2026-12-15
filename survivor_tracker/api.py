@@ -25,6 +25,15 @@ class StatusBody(BaseModel):
     status: Status
 
 
+class EpisodeBody(BaseModel):
+    episode: int
+    confirm: bool = False
+
+
+def episode_refusal(exc):
+    return HTTPException(422 if exc.code == "no_such_episode" else 409, exc.code)
+
+
 def create_app(db_path, images_dir, frontend_dir=None, runner=None, meta_path="seasons_meta.yaml", wiki=None):
     images_dir = Path(images_dir)
     images_dir.mkdir(parents=True, exist_ok=True)
@@ -94,6 +103,26 @@ def create_app(db_path, images_dir, frontend_dir=None, runner=None, meta_path="s
             raise HTTPException(404, "season not found")
         db.set_status(conn, number, body.status)
         return spoiler.season_summary(conn, number)
+
+    @app.get("/api/seasons/{number}/whos-who")
+    def get_whos_who(number: int, conn=Depends(get_conn)):
+        try:
+            data = spoiler.whos_who(conn, number)
+        except spoiler.EpisodeError as exc:
+            raise episode_refusal(exc) from None
+        if data is None:
+            raise HTTPException(404, "season not found")
+        return data
+
+    @app.put("/api/seasons/{number}/episode")
+    def put_episode(number: int, body: EpisodeBody, conn=Depends(get_conn)):
+        try:
+            result = spoiler.set_episode(conn, number, body.episode, body.confirm)
+        except spoiler.EpisodeError as exc:
+            raise episode_refusal(exc) from None
+        if result is None:
+            raise HTTPException(404, "season not found")
+        return result
 
     @app.get("/api/roads")
     def roads(conn=Depends(get_conn)):

@@ -46,6 +46,38 @@ def main(out):
             conn.execute("UPDATE appearances SET image_path=? WHERE id=?", (rel, aid))
             conn.execute("INSERT INTO placements (appearance_id, finish_position) VALUES (?, ?)", (aid, pos))
     conn.commit()
+    add_in_progress_season(conn, out)
+
+
+def add_in_progress_season(conn, out):
+    """Season 4: invented, in progress, three tribes, five episodes, a swap in episode 3."""
+    conn.execute("INSERT OR REPLACE INTO seasons (number, title, year, location, themes, cast_reveals_winners) "
+                 "VALUES (4, 'Coral Reach', 2003, '', '[]', 0)")
+    db.ensure_watch_status(conn, 4)
+    for key, name, color in (("t", "Tala", "#e07b39"), ("m", "Moku", "#4ec0ce"), ("s", "Sina", "#e3cd4f")):
+        conn.execute("INSERT INTO tribes VALUES (4, ?, ?, ?, '#10242a')", (key, name, color))
+    players = [("Gia Hart", "t"), ("Hal Iver", "t"), ("Ina Joss", "t"), ("Kit Lowe", "m"), ("Mae Nox", "m"),
+               ("Ned Orr", "m"), ("Ola Pym", "s"), ("Pru Quill", "s"), ("Rex Sloan", "s")]
+    ids = {}
+    for name, tribe in players:
+        conn.execute("INSERT OR IGNORE INTO people (name, wiki_title) VALUES (?, ?)", (name, name))
+        pid = conn.execute("SELECT id FROM people WHERE name=?", (name,)).fetchone()["id"]
+        aid = conn.execute("INSERT INTO appearances (season_number, person_id, age, occupation, image_path) "
+                           "VALUES (4, ?, 30, 'Tester', NULL)", (pid,)).lastrowid
+        rel = f"a{aid}.png"
+        (out / "images" / rel).write_bytes(PNG)
+        conn.execute("UPDATE appearances SET image_path=? WHERE id=?", (rel, aid))
+        conn.execute("INSERT INTO starting_tribes VALUES (?, ?)", (aid, tribe))
+        ids[name] = aid
+    for episode in range(1, 6):
+        conn.execute("INSERT INTO episodes VALUES (4, ?)", (episode,))
+    for name, episode in (("Ina Joss", 1), ("Mae Nox", 2), ("Pru Quill", 3)):
+        conn.execute("INSERT INTO roster_events VALUES (?, ?, 'out')", (ids[name], episode))
+    conn.execute("INSERT INTO tribe_events VALUES (?, 3, 'm')", (ids["Gia Hart"],))
+    conn.execute("INSERT INTO tribe_events VALUES (?, 3, 't')", (ids["Kit Lowe"],))
+    conn.execute("INSERT INTO episode_data_status VALUES (4, 'ready')")
+    db.set_status(conn, 4, "in_progress")
+    conn.commit()
 
 
 if __name__ == "__main__":

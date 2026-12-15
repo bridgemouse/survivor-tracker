@@ -31,3 +31,18 @@ def test_demo_png_is_a_valid_1x1_png(tmp_path):
     assert struct.unpack(">II", chunks[b"IHDR"][:8]) == (1, 1)
     assert len(zlib.decompress(chunks[b"IDAT"])) == 5  # filter byte + RGBA pixel
     assert b"IEND" in chunks
+
+
+def test_demo_has_an_in_progress_season_with_episode_events(tmp_path):
+    from survivor_tracker import db, spoiler
+    mod = load_script()
+    mod.main(tmp_path)
+    conn = db.connect(tmp_path / "survivor.db")
+    assert spoiler.season_summary(conn, 4)["status"] == "in_progress"
+    first = spoiler.whos_who(conn, 4)
+    assert first["episode"] == 1 and first["out"] == []
+    assert [t["name"] for t in first["tribes"]] == ["Moku", "Sina", "Tala"]
+    conn.execute("UPDATE episode_position SET episode = 4 WHERE season_number = 4")
+    conn.commit()
+    later = spoiler.whos_who(conn, 4)
+    assert [m["name"] for m in later["out"]] == ["Ina Joss", "Mae Nox", "Pru Quill"]

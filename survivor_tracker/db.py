@@ -60,6 +60,32 @@ CREATE TABLE IF NOT EXISTS bio_cache (
   fetched_at TEXT NOT NULL,
   wikitext TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS episodes (
+  season_number INTEGER NOT NULL REFERENCES seasons(number) ON DELETE CASCADE,
+  number INTEGER NOT NULL,
+  PRIMARY KEY (season_number, number)
+);
+CREATE TABLE IF NOT EXISTS roster_events (
+  appearance_id INTEGER NOT NULL REFERENCES appearances(id) ON DELETE CASCADE,
+  episode INTEGER NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('out','back')),
+  PRIMARY KEY (appearance_id, episode, kind)
+);
+CREATE TABLE IF NOT EXISTS tribe_events (
+  appearance_id INTEGER NOT NULL REFERENCES appearances(id) ON DELETE CASCADE,
+  episode INTEGER NOT NULL,
+  tribe_key TEXT NOT NULL,
+  PRIMARY KEY (appearance_id, episode)
+);
+CREATE TABLE IF NOT EXISTS episode_position (
+  season_number INTEGER PRIMARY KEY REFERENCES seasons(number) ON DELETE CASCADE,
+  episode INTEGER NOT NULL CHECK (episode >= 1),
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS episode_data_status (
+  season_number INTEGER PRIMARY KEY REFERENCES seasons(number) ON DELETE CASCADE,
+  state TEXT NOT NULL CHECK (state IN ('ready','incomplete'))
+);
 """
 
 
@@ -98,6 +124,13 @@ def set_status(conn, season_number, status):
         "UPDATE watch_status SET status=?, updated_at=? WHERE season_number=?",
         (status, now_iso(), season_number),
     )
+    if status == "in_progress":
+        conn.execute(
+            "INSERT OR IGNORE INTO episode_position (season_number, episode, updated_at) VALUES (?, 1, ?)",
+            (season_number, now_iso()),
+        )
+    else:
+        conn.execute("DELETE FROM episode_position WHERE season_number = ?", (season_number,))
     conn.commit()
 
 

@@ -114,3 +114,14 @@ def test_progress_resets_on_new_run():
     wait_done(job)
     job.set_progress("late")  # ignored: not running
     assert "progress" not in job.status()
+
+
+def test_describe_error_names_the_source():
+    from survivor_tracker.refresh import describe_error
+    request = httpx.Request("GET", "https://example.test/x.json")
+    assert describe_error(httpx.ConnectError("boom", request=request), "episode data") == \
+        "network error contacting episode data"
+    response = httpx.Response(503, request=request)
+    status = httpx.HTTPStatusError("bad", request=request, response=response)
+    assert describe_error(status, "episode data") == "episode data returned HTTP 503"
+    assert describe_error(httpx.ConnectError("boom", request=request)) == "network error contacting wiki"

@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 import httpx
 import yaml
 
-from . import db, parse
+from . import db, episodes, parse
 from .wiki import WikiClient, scale_url
 
 MIN_CAST = 16
@@ -230,11 +230,25 @@ def _make_face_crops(images_dir):
     ensure_face_crops(images_dir)
 
 
+def import_episode_data(conn, fetch=None, progress=None):
+    """Second refresh step. Never raises: a failure is returned as {"error": ...} and earlier data stays."""
+    from .refresh import describe_error  # late: refresh imports this module
+    try:
+        data = (fetch or episodes.fetch_files)()
+        return episodes.import_all(conn, data, progress)
+    except Exception as exc:  # noqa: BLE001 - reported in the refresh summary
+        conn.rollback()
+        return {"error": describe_error(exc, "episode data")}
+
+
 def run_default(db_path, images_dir, meta_path, progress=None):
     conn = db.connect(db_path)
     db.init(conn)
     try:
-        return run(conn, WikiClient(), load_meta(meta_path), images_dir, progress=progress)
+        counts = run(conn, WikiClient(), load_meta(meta_path), images_dir, progress=progress)
+        counts["episodes"] = import_episode_data(conn, progress=progress)
+        db.set_meta(conn, "last_refresh_summary", json.dumps(counts))
+        return counts
     finally:
         conn.close()
         _make_face_crops(images_dir)

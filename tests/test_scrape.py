@@ -238,10 +238,21 @@ def test_run_default_forwards_progress(tmp_path, monkeypatch):
     got = {}
     monkeypatch.setattr(scrape, "load_meta", lambda p: META)
     monkeypatch.setattr(scrape, "WikiClient", lambda: FakeWiki())
-    monkeypatch.setattr(scrape, "run", lambda conn, wiki, meta, images_dir, progress=None, **k: got.setdefault("p", progress))
+    monkeypatch.setattr(scrape, "run", lambda conn, wiki, meta, images_dir, progress=None, **k: got.setdefault("p", progress) and {"seasons": 0})
+    monkeypatch.setattr(scrape, "import_episode_data", lambda conn, fetch=None, progress=None: {"ready": 0, "incomplete": 0})
     cb = lambda m: None  # noqa: E731
     scrape.run_default(tmp_path / "t.db", tmp_path / "images", "ignored.yaml", progress=cb)
     assert got["p"] is cb
+
+
+def test_run_default_adds_episode_counts_to_the_summary(tmp_path, monkeypatch):
+    monkeypatch.setattr(scrape, "load_meta", lambda p: META)
+    monkeypatch.setattr(scrape, "WikiClient", lambda: FakeWiki())
+    monkeypatch.setattr(scrape, "run", lambda conn, wiki, meta, images_dir, progress=None, **k: {"seasons": 2})
+    monkeypatch.setattr(scrape, "import_episode_data", lambda conn, fetch=None, progress=None: {"ready": 1, "incomplete": 0})
+    monkeypatch.setattr(scrape, "_make_face_crops", lambda images_dir: None)
+    counts = scrape.run_default(tmp_path / "t.db", tmp_path / "images", "ignored.yaml")
+    assert counts == {"seasons": 2, "episodes": {"ready": 1, "incomplete": 0}}
 
 
 def test_load_meta_missing_file_fails_closed(tmp_path):
