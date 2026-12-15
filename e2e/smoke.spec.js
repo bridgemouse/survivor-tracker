@@ -10,6 +10,8 @@ test('cards, cast strip, bio sheet with spoiler gating, status, locked season, s
 
   // Unwatched season: the strip shows names, no winner label
   await page.getByRole('button', { name: /Borneo/ }).click();
+  // A swipe glides freely: the strip never locks onto a face
+  await expect(page.locator('#season-1 .cast-strip')).toHaveCSS('scroll-snap-type', 'none');
   await expect(page.getByRole('button', { name: 'Ann Alpha' })).toBeVisible();
   await expect(page.getByText('Sole Survivor', { exact: true })).toHaveCount(0);
 
