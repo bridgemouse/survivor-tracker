@@ -35,17 +35,17 @@ Roster at episode N: for each person, the last `roster_events` row with `episode
 
 ## Import (runs after the wiki scrape in `scrape.run_default`)
 
-1. Download survivoR's castaways, boot mapping, tribe mapping, vote history and episodes JSON with `httpx` and a generic user agent.
+1. Download survivoR's castaways, boot mapping, tribe mapping and episodes JSON (US version only, about 8 MB) from the `master` branch with `httpx` and a generic user agent. Vote history is not needed.
 2. Match each survivoR castaway to an `appearances` row for that season: normalised name first, then close names within the same season, with age as a tie-break. Anyone unmatched makes the season `incomplete`. Unmatched counts appear in the refresh summary, with no names.
-3. Exits: use boot mapping and vote history, not the castaways file, which keeps only a returnee's last exit. An exit whose survivoR status is not a vote-out is non-vote, and its stored episode is survivoR's plus one. (survivoR files quits and medical exits one episode early in 3 of 16 checked cases.) The first task in the plan lists the distinct status values, counts only.
-4. Tribes: match survivoR tribe names to the `tribes` rows the wiki scrape created, ignoring case and spelling variants. Tribes with no match get a colour from survivoR's tribe-colours file if it is usable, otherwise from the existing palette in order.
+3. Exits: boot mapping has one row per castaway per episode with a game status. A person is in the game for the episodes where the status is "In the game" or "Returned". An unbroken stretch of those episodes ends with an `out` event on its last episode, and a later stretch starts with a `back` event on its first episode, which covers returnees. A stretch that runs to the last aired episode has no `out` event, so finalists and anyone still playing in an airing season are never shown out. This also gets the three quit and medical exits right: the castaways file files them one episode early (3 of 16 checked cases) but boot mapping's last in-game episode was correct in all three, so no "one episode later" correction is needed. The castaways file is used only for matching names and ages. Someone with no in-game rows is out after episode 1.
+4. Tribes: for each castaway, in day order, every change of tribe is a `tribe_events` row on the first episode of the new tribe (the first tribe is recorded as episode 0). Rows for Edge of Extinction, Redemption Island and Exile Island, or with no tribe, are skipped. survivoR tribe names are matched to the `tribes` rows the wiki scrape created, ignoring case and punctuation. A tribe with no match gets a new `tribes` row with a colour from a small fixed palette, in order. (survivoR's separate tribe-colours file is not used in this build.)
 5. Replace the season's event rows in one transaction. A failed import leaves the wiki data and the previous events untouched, and reports a name-free reason through `describe_error`.
 
 Episode titles are never imported.
 
 ## Spoiler boundary
 
-- `spoiler.py` is the only module that reads the new tables, as it is for `placements`. A test fails if another module's source mentions them.
+- `spoiler.py` is the only module that reads the new tables, as it is for `placements`. `db.py` creates them and clears the position row, and `episodes.py` only deletes and inserts. A test fails if any other module's SQL touches them, or if `episodes.py` selects from them.
 - The who's who payload uses the existing person shape plus `tribe` and, for people who are out, `left_episode`. It contains no finish positions or outcome words, and `test_spoiler.leaks` covers it.
 - Seasons that are not in progress get a refusal from both endpoints.
 
@@ -57,14 +57,15 @@ Episode titles are never imported.
   - Forward by one: allowed.
   - Forward by more than one: refused unless `confirm` is true.
   - An episode that does not exist: refused with a generic message.
-  - Finishing the last episode returns `season_complete: true`.
+  - Asking for the episode after the last one means "finished the last episode": the position stays on the last episode and the response says `season_complete: true`.
+  - A season with no ready episode data is refused.
 - Marking a season in progress sets the position to 1. Marking it unwatched deletes the position row.
 
 ## Screen
 
 Layout A from the design canvas (faces by tribe).
 
-- A "Who's who, episode N" button under the season tabs in Now watching opens a full-height dialog built with `useDialog`, like All seasons and the bio sheet.
+- A "Who's who" button under the season tabs in Now watching opens a full-height dialog built with `useDialog`, like All seasons and the bio sheet.
 - Header: season title and an episode control with arrows, the label "Episode N" and the line "Shows everything through episode N-1". Tapping the label opens the list of earlier episodes and a "Skip ahead" box that asks for confirmation.
 - Body: a heading per tribe with its colour and a count, a row of first-name faces, then "Out of the game" with greyed faces and "Ep N".
 - Footer: "Finished episode N". It saves, then reloads. On failure it keeps the old state and offers a retry.
@@ -101,3 +102,4 @@ README: replace "Tribe swaps and merges are never stored". `THIRD_PARTY.md`: add
 - Probing "Skip ahead" can reveal how many episodes a season has, nothing more.
 - The shared position means one person moving ahead moves it for both.
 - A season with unmatched players shows no roster until the matcher handles them.
+- Seasons already marked in progress before this ships have no saved position and start at episode 1. Use "Skip ahead" once to catch up.

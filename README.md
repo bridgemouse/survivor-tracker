@@ -29,7 +29,8 @@ The names, seasons and artwork in these screenshots are invented demo data.
 Spoiler rules are enforced on the server, so hidden information never reaches the browser.
 
 - Winners and finish order are sent only for seasons marked **Watched**.
-- Unwatched casts are grouped by starting tribe. Tribe swaps and merges are never stored.
+- Unwatched casts are grouped by starting tribe.
+- For a season you are watching, **Who's who** shows the cast as of the episode you are about to watch: current tribes, and who is out. It shows nothing from that episode or later, and the saved episode is shared by everyone using the app.
 - A season whose cast is made up of past winners stays locked until you mark it watched.
 - Biographies are hidden section by section until you have seen the seasons they talk about. You can choose to reveal the rest.
 
@@ -48,6 +49,8 @@ docker compose up -d --build
 Open `http://localhost:8200`, open **Settings**, and press **Refresh data**. The first run takes about 10 to 15 minutes while it reads the wiki and downloads around a thousand images. Your watch list is stored in a Docker volume and a refresh never changes it.
 
 Press **Refresh data** again whenever a new season or cast appears.
+
+Refresh also downloads episode data (who left and tribe changes) from [survivoR](https://github.com/doehm/survivoR), about 8 MB. If that step fails, your wiki data is untouched and the refresh summary says so.
 
 ## Read this before you expose it
 
@@ -122,6 +125,7 @@ DEPLOY_DIR=survivor-tracker
 
 - *Survivor*, its logos, photographs and episode content belong to CBS and the show's producers. "Survivor" is their trademark.
 - **This repository contains no show artwork, photographs or biographies.** When you run a refresh, your own copy downloads them from the [Survivor Wiki](https://survivor.fandom.com) for personal use.
+- Episode data is downloaded at refresh time from [survivoR](https://github.com/doehm/survivoR) (MIT licence). Nothing from it is stored in this repository.
 - Wiki text is available under [CC BY-SA](https://www.fandom.com/licensing). Some profile text on the wiki was copied from CBS and is not covered by that licence.
 - If you want to run this as a public website, you would need to remove or license the show artwork and profile text, credit the wiki, and add user accounts.
 
