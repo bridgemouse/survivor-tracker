@@ -69,12 +69,14 @@ CREATE TABLE IF NOT EXISTS roster_events (
   appearance_id INTEGER NOT NULL REFERENCES appearances(id) ON DELETE CASCADE,
   episode INTEGER NOT NULL,
   kind TEXT NOT NULL CHECK (kind IN ('out','back')),
+  how TEXT CHECK (how IS NULL OR how IN ('voted','quit','medical','other')),
   PRIMARY KEY (appearance_id, episode, kind)
 );
 CREATE TABLE IF NOT EXISTS tribe_events (
   appearance_id INTEGER NOT NULL REFERENCES appearances(id) ON DELETE CASCADE,
   episode INTEGER NOT NULL,
   tribe_key TEXT NOT NULL,
+  merged INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (appearance_id, episode)
 );
 CREATE TABLE IF NOT EXISTS episode_position (
@@ -103,8 +105,19 @@ def connect(path):
     return conn
 
 
+# Columns added after a table first shipped. CREATE TABLE IF NOT EXISTS leaves an older table alone,
+# so init adds any that are missing. Names and definitions are constants, never user input.
+NEW_COLUMNS = (
+    ("roster_events", "how", "TEXT CHECK (how IS NULL OR how IN ('voted','quit','medical','other'))"),
+    ("tribe_events", "merged", "INTEGER NOT NULL DEFAULT 0"),
+)
+
+
 def init(conn):
     conn.executescript(SCHEMA)
+    for table, column, definition in NEW_COLUMNS:
+        if column not in {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
     conn.commit()
 
 

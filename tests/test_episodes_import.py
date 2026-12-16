@@ -202,3 +202,63 @@ def test_a_first_name_alone_does_not_match_a_different_age():
     assert matched == {} and unmatched == 1
     matched, unmatched = episodes.match_cast([{"id": 1, "name": "Sam Quinn", "age": None}], people)
     assert matched == {} and unmatched == 1
+
+
+@pytest.mark.parametrize("text, how", [
+    ("1st voted out", "voted"), ("12th voted out", "voted"), ("Quit", "quit"),
+    ("Medically evacuated", "medical"), ("Removed from game", "other"), ("", None), (None, None),
+])
+def test_exit_how_reads_the_result_text(text, how):
+    assert episodes.exit_how(text) == how
+
+
+def test_how_is_stored_only_on_a_players_last_exit(seeded):
+    conn, ids = seeded
+    everyone = [boot(c, e, "In the game") for c in ("C1", "C3", "C4") for e in (1, 2, 3, 4)]
+    data = {
+        "castaways": [
+            cast("C1", "Ann", "Ann Alpha", 30),
+            {**cast("C2", "Ben", "Benjamin Beta", 31), "result": "5th voted out"},
+            cast("C3", "Cy", "Cy Gamma", 32), cast("C4", "Dee", "Dee Delta", 33),
+        ],
+        "episodes": DATA["episodes"],
+        "boot_mapping": everyone + [boot("C2", 1, "In the game"), boot("C2", 2, "Redemption Island"),
+                                    boot("C2", 3, "Returned")],
+        "tribe_mapping": [],
+    }
+    assert episodes.import_season(conn, 1, data) == "ready"
+    rows = [tuple(r) for r in conn.execute(
+        "SELECT episode, kind, how FROM roster_events WHERE appearance_id = ? ORDER BY episode, kind",
+        (ids["Ben Beta"],))]
+    assert rows == [(1, "out", None), (3, "back", None), (3, "out", "voted")]
+
+
+def test_only_merged_tribe_rows_set_the_merged_flag(seeded):
+    conn, ids = seeded
+    episodes.import_season(conn, 1, DATA)
+    rows = [tuple(r) for r in conn.execute(
+        "SELECT episode, merged FROM tribe_events WHERE appearance_id = ? ORDER BY episode", (ids["Ann Alpha"],))]
+    assert rows == [(0, 0), (3, 1)]
+
+
+def test_missing_result_text_leaves_how_empty_and_the_season_ready(seeded):
+    conn, _ = seeded
+    assert episodes.import_season(conn, 1, DATA) == "ready"
+    assert conn.execute("SELECT COUNT(*) c FROM roster_events WHERE how IS NOT NULL").fetchone()["c"] == 0
+
+
+def test_importing_twice_gives_the_same_how_and_merged_values(seeded):
+    conn, _ = seeded
+    data = {**DATA, "castaways": [{**r, "result": "2nd voted out"} for r in DATA["castaways"]]}
+
+    def snapshot():
+        return (
+            [tuple(r) for r in conn.execute("SELECT * FROM roster_events ORDER BY 1, 2, 3")],
+            [tuple(r) for r in conn.execute("SELECT * FROM tribe_events ORDER BY 1, 2")],
+        )
+
+    episodes.import_season(conn, 1, data)
+    first = snapshot()
+    episodes.import_season(conn, 1, data)
+    assert snapshot() == first
+    assert any(row[3] == "voted" for row in first[0])

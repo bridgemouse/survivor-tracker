@@ -114,6 +114,16 @@ def create_app(db_path, images_dir, frontend_dir=None, runner=None, meta_path="s
             raise HTTPException(404, "season not found")
         return data
 
+    @app.get("/api/seasons/{number}/story")
+    def get_story(number: int, conn=Depends(get_conn)):
+        try:
+            data = spoiler.story(conn, number)
+        except spoiler.EpisodeError as exc:
+            raise episode_refusal(exc) from None
+        if data is None:
+            raise HTTPException(404, "season not found")
+        return data
+
     @app.put("/api/seasons/{number}/episode")
     def put_episode(number: int, body: EpisodeBody, conn=Depends(get_conn)):
         try:

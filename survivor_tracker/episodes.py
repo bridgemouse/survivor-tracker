@@ -113,6 +113,23 @@ def roster_events(in_game, last_aired):
     return events
 
 
+def exit_how(result):
+    """How a player left, from survivoR's result text: voted, quit, medical, other, or None with no text.
+
+    The text is matched and then dropped; it can hold a place or an order number, which is never stored.
+    """
+    text = str(result or "").strip().lower()
+    if not text:
+        return None
+    if "voted out" in text:
+        return "voted"
+    if "quit" in text:
+        return "quit"
+    if "medic" in text:
+        return "medical"
+    return "other"
+
+
 def _real_tribe(row):
     status = str(row.get("tribe_status") or "")
     return (bool(row.get("tribe")) and row["tribe"] not in ("None", "No Tribe")
@@ -156,9 +173,16 @@ def import_season(conn, number, data):
     for r in boots:
         if r["game_status"] in IN_GAME:
             in_game[r["castaway_id"]].add(int(r["episode"]))
+    result_of = {r["castaway_id"]: r.get("result") for r in data["castaways"] if r["season"] == number}
     for appearance_id, cid in matched.items():
-        for episode, kind in roster_events(sorted(in_game.get(cid, ())), last_aired):
-            conn.execute("INSERT OR REPLACE INTO roster_events VALUES (?, ?, ?)", (appearance_id, episode, kind))
+        events = roster_events(sorted(in_game.get(cid, ())), last_aired)
+        last_out = max((episode for episode, kind in events if kind == "out"), default=None)
+        for episode, kind in events:
+            # The file keeps only a player's last exit, so only that one can be described.
+            how = exit_how(result_of.get(cid)) if kind == "out" and episode == last_out else None
+            conn.execute(
+                "INSERT OR REPLACE INTO roster_events (appearance_id, episode, kind, how) VALUES (?, ?, ?, ?)",
+                (appearance_id, episode, kind, how))
 
     known = {_norm_tribe(r["name"]): r["key"] for r in conn.execute(
         "SELECT key, name FROM tribes WHERE season_number = ?", (number,))}
@@ -178,8 +202,10 @@ def import_season(conn, number, data):
             if first and norm not in known:
                 continue  # the wiki's starting tribe stands
             key = _tribe_key(conn, number, r["tribe"], known, created)
-            conn.execute("INSERT OR REPLACE INTO tribe_events VALUES (?, ?, ?)",
-                         (appearance_id, 0 if first else int(r["episode"]), key))
+            merged = 0 if first else int(r.get("tribe_status") == "Merged")
+            conn.execute(
+                "INSERT OR REPLACE INTO tribe_events (appearance_id, episode, tribe_key, merged) VALUES (?, ?, ?, ?)",
+                (appearance_id, 0 if first else int(r["episode"]), key, merged))
 
     state = "incomplete" if unmatched else "ready"
     conn.execute(

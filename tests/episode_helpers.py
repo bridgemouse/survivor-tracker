@@ -31,9 +31,11 @@ def make_season(conn, number=1, status="in_progress", data="ready", events=True)
         conn.execute("INSERT INTO episodes VALUES (?, ?)", (number, episode))
     if events:
         for name, episode, kind in ROSTER:
-            conn.execute("INSERT INTO roster_events VALUES (?, ?, ?)", (ids[name], episode, kind))
+            conn.execute("INSERT INTO roster_events (appearance_id, episode, kind) VALUES (?, ?, ?)",
+                         (ids[name], episode, kind))
         for name, episode, key in TRIBE_CHANGES:
-            conn.execute("INSERT INTO tribe_events VALUES (?, ?, ?)", (ids[name], episode, key))
+            conn.execute("INSERT INTO tribe_events (appearance_id, episode, tribe_key) VALUES (?, ?, ?)",
+                         (ids[name], episode, key))
     if data:
         conn.execute("INSERT INTO episode_data_status VALUES (?, ?)", (number, data))
     db.set_status(conn, number, status)

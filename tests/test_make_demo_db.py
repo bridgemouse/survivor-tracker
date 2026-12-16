@@ -45,4 +45,20 @@ def test_demo_has_an_in_progress_season_with_episode_events(tmp_path):
     conn.execute("UPDATE episode_position SET episode = 4 WHERE season_number = 4")
     conn.commit()
     later = spoiler.whos_who(conn, 4)
-    assert [m["name"] for m in later["out"]] == ["Ina Joss", "Mae Nox", "Pru Quill"]
+    assert [m["name"] for m in later["out"]] == ["Ina Joss", "Mae Nox", "Ola Pym", "Pru Quill"]
+
+
+def test_demo_story_has_every_kind_of_item(tmp_path):
+    from survivor_tracker import db, spoiler
+    mod = load_script()
+    mod.main(tmp_path)
+    conn = db.connect(tmp_path / "survivor.db")
+    conn.execute("UPDATE episode_position SET episode = 5 WHERE season_number = 4")
+    conn.commit()
+    found = {e["episode"]: e["items"] for e in spoiler.story(conn, 4)["entries"]}
+    assert sorted(found) == [1, 2, 3, 4]
+    assert [i["kind"] for i in found[4]] == ["merge", "return"]
+    assert found[4][0]["tribe"]["name"] == "Rakau" and found[4][0]["count"] == 6
+    assert [i["kind"] for i in found[3]] == ["swap", "exit"]
+    assert [(i["person"]["name"], i["how"]) for i in found[2]] == [("Mae Nox", "medical"), ("Ola Pym", "voted")]
+    assert [(i["person"]["name"], i["how"]) for i in found[1]] == [("Ina Joss", "quit")]

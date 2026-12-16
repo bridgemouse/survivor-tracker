@@ -50,11 +50,12 @@ def main(out):
 
 
 def add_in_progress_season(conn, out):
-    """Season 4: invented, in progress, three tribes, five episodes, a swap in episode 3."""
+    """Season 4: invented, in progress, four tribes, five episodes: a swap in 3, the merge and a return in 4."""
     conn.execute("INSERT OR REPLACE INTO seasons (number, title, year, location, themes, cast_reveals_winners) "
                  "VALUES (4, 'Coral Reach', 2003, '', '[]', 0)")
     db.ensure_watch_status(conn, 4)
-    for key, name, color in (("t", "Tala", "#e07b39"), ("m", "Moku", "#4ec0ce"), ("s", "Sina", "#e3cd4f")):
+    for key, name, color in (("t", "Tala", "#e07b39"), ("m", "Moku", "#4ec0ce"), ("s", "Sina", "#e3cd4f"),
+                             ("x", "Rakau", "#c77dff")):
         conn.execute("INSERT INTO tribes VALUES (4, ?, ?, ?, '#10242a')", (key, name, color))
     players = [("Gia Hart", "t"), ("Hal Iver", "t"), ("Ina Joss", "t"), ("Kit Lowe", "m"), ("Mae Nox", "m"),
                ("Ned Orr", "m"), ("Ola Pym", "s"), ("Pru Quill", "s"), ("Rex Sloan", "s")]
@@ -71,10 +72,15 @@ def add_in_progress_season(conn, out):
         ids[name] = aid
     for episode in range(1, 6):
         conn.execute("INSERT INTO episodes VALUES (4, ?)", (episode,))
-    for name, episode in (("Ina Joss", 1), ("Mae Nox", 2), ("Pru Quill", 3)):
-        conn.execute("INSERT INTO roster_events VALUES (?, ?, 'out')", (ids[name], episode))
-    conn.execute("INSERT INTO tribe_events VALUES (?, 3, 'm')", (ids["Gia Hart"],))
-    conn.execute("INSERT INTO tribe_events VALUES (?, 3, 't')", (ids["Kit Lowe"],))
+    for name, episode, how in (("Ina Joss", 1, "quit"), ("Mae Nox", 2, "medical"),
+                               ("Ola Pym", 2, "voted"), ("Pru Quill", 3, "voted")):
+        conn.execute("INSERT INTO roster_events (appearance_id, episode, kind, how) VALUES (?, ?, 'out', ?)",
+                     (ids[name], episode, how))
+    conn.execute("INSERT INTO roster_events (appearance_id, episode, kind) VALUES (?, 4, 'back')", (ids["Ola Pym"],))
+    merge = tuple((name, 4, "x", 1) for name in ("Gia Hart", "Hal Iver", "Kit Lowe", "Ned Orr", "Ola Pym", "Rex Sloan"))
+    for name, episode, key, merged in (("Gia Hart", 3, "m", 0), ("Kit Lowe", 3, "t", 0)) + merge:
+        conn.execute("INSERT INTO tribe_events (appearance_id, episode, tribe_key, merged) VALUES (?, ?, ?, ?)",
+                     (ids[name], episode, key, merged))
     conn.execute("INSERT INTO episode_data_status VALUES (4, 'ready')")
     db.set_status(conn, 4, "in_progress")
     conn.commit()

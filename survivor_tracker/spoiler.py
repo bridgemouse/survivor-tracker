@@ -4,6 +4,7 @@ Anything derived from finish order or winners is gated on a season being marked
 `watched`. Seasons flagged cast_reveals_winners are locked until watched.
 """
 import json
+from collections import defaultdict
 
 from . import bio as bio_parse
 from . import db, parse
@@ -470,3 +471,90 @@ def set_episode(conn, number, episode, confirm=False):
     )
     conn.commit()
     return {"episode": stored, "season_complete": episode == last + 1}
+
+
+def _by_name(person):
+    return person["name"].casefold()
+
+
+def _story_at(conn, number, episode):
+    """What happened in each episode before `episode`, newest first. Only earlier events are read."""
+    watched = _watched_seasons_by_person(conn)
+    people = {}
+    for r in conn.execute(
+        "SELECT a.id, a.person_id, p.key AS person_key, p.name, a.age, a.hometown, a.occupation, a.image_path "
+        "FROM appearances a JOIN people p ON p.id = a.person_id WHERE a.season_number = ?", (number,)
+    ):
+        people[r["id"]] = _cast_item(
+            {**dict(r), "tribe_name": None, "tribe_color": None, "tribe_text": None}, watched, number)
+    tribes = {r["key"]: r for r in conn.execute(
+        "SELECT key, name, color, text_color FROM tribes WHERE season_number = ?", (number,))}
+
+    def tribe_info(key):
+        t = tribes.get(key)
+        return {"name": t["name"] if t else None, "color": t["color"] if t else None,
+                "text_color": t["text_color"] if t else None}
+
+    roster = defaultdict(list)
+    for e in conn.execute(
+        "SELECT re.appearance_id, re.episode, re.kind, re.how FROM roster_events re "
+        "JOIN appearances a ON a.id = re.appearance_id "
+        "WHERE a.season_number = ? AND re.episode < ? ORDER BY re.episode, re.rowid", (number, episode)
+    ):
+        roster[e["episode"]].append(e)
+    all_moves = conn.execute(
+        "SELECT te.appearance_id, te.episode, te.tribe_key, te.merged FROM tribe_events te "
+        "JOIN appearances a ON a.id = te.appearance_id WHERE a.season_number = ? AND te.episode >= 1", (number,)
+    ).fetchall()
+    # Only the first episode with merged moves is the merge; a later one is a player joining the merged tribe.
+    merge_episode = min((m["episode"] for m in all_moves if m["merged"]), default=None)
+    moves = defaultdict(list)
+    for m in all_moves:
+        if m["episode"] < episode:
+            moves[m["episode"]].append(m)
+
+    entries = []
+    for e in sorted(set(roster) | set(moves), reverse=True):
+        returning = {r["appearance_id"] for r in roster[e] if r["kind"] == "back"}
+        merged, ordinary = [], []
+        for m in moves[e]:
+            if m["merged"] and e == merge_episode:
+                merged.append(m)
+            elif m["appearance_id"] not in returning:  # a returning player joining a tribe is just a return
+                ordinary.append(m)
+        items = []
+        if merged:
+            keys = [m["tribe_key"] for m in merged]
+            items.append({"kind": "merge", "tribe": tribe_info(max(sorted(set(keys)), key=keys.count)),
+                          "count": len(merged)})
+        groups = defaultdict(list)
+        for m in ordinary:
+            groups[m["tribe_key"]].append(people[m["appearance_id"]])
+        moved = sum(len(members) for members in groups.values())
+        if moved == 1:
+            key, members = next(iter(groups.items()))
+            items.append({"kind": "move", "person": members[0], "tribe": tribe_info(key)})
+        elif moved > 1:
+            swap = [{**tribe_info(key), "members": sorted(members, key=_by_name)}
+                    for key, members in groups.items()]
+            items.append({"kind": "swap", "tribes": sorted(swap, key=lambda t: (t["name"] or "").casefold())})
+        for kind in ("out", "back"):
+            for r in sorted((r for r in roster[e] if r["kind"] == kind),
+                            key=lambda r: _by_name(people[r["appearance_id"]])):
+                person = people[r["appearance_id"]]
+                items.append({"kind": "exit", "person": person, "how": r["how"]} if kind == "out"
+                             else {"kind": "return", "person": person})
+        if items:
+            entries.append({"episode": e, "items": items})
+    return entries
+
+
+def story(conn, number):
+    """The log of finished episodes. None for an unknown season; EpisodeError unless in progress."""
+    if _in_progress(conn, number) is None:
+        return None
+    episode = _position(conn, number)
+    state = _data_state(conn, number)
+    if state != "ready":
+        return {"episode": episode, "data": state or "missing", "entries": []}
+    return {"episode": episode, "data": "ready", "entries": _story_at(conn, number, episode)}
