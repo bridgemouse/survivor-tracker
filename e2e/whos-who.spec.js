@@ -50,6 +50,39 @@ test('who’s who: finish episodes, step back, skip ahead, finish the season', a
   await expect(dialog.getByRole('button', { name: 'Mark season watched' })).toBeVisible();
 });
 
+test('who’s who: the story tab lists what happened in the finished episodes', async ({ page }) => {
+  // Start from a known place whatever ran before: the end of episode 4.
+  await page.request.put('/api/seasons/4/episode', { data: { episode: 5, confirm: true } });
+  await page.goto('/');
+  await page.getByRole('region', { name: 'Now watching' }).getByRole('button', { name: 'Coral Reach' }).click();
+  await page.getByRole('button', { name: 'Who’s who' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Who’s who, Coral Reach' });
+  await dialog.getByRole('tab', { name: 'Story' }).click();
+
+  await expect(dialog.getByRole('heading', { name: 'Episode 4' })).toBeVisible();
+  await expect(dialog.getByText('The merge: Rakau, 6 players')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Ola Pym returned' })).toBeVisible();
+  await expect(dialog.getByText('Tribes swapped')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Pru Quill voted out' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Mae Nox left the game (medical)' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Ina Joss quit' })).toBeVisible();
+
+  // A face opens the bio; Escape closes only the bio
+  await dialog.getByRole('button', { name: 'Pru Quill voted out' }).click();
+  const sheet = page.getByRole('dialog', { name: /bio$/ });
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+
+  // Stepping back hides what has not happened yet
+  await dialog.getByRole('button', { name: 'Previous episode' }).click();
+  await expect(dialog.getByText('Episode 4', { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Episode 4' })).toHaveCount(0);
+  await expect(dialog.getByText('The merge: Rakau, 6 players')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Pru Quill voted out' })).toBeVisible();
+});
+
 test('who’s who is refused for a season that is not in progress', async ({ request }) => {
   const res = await request.get('/api/seasons/1/whos-who');
   expect(res.status()).toBe(409);

@@ -20,10 +20,19 @@ const roster = (episode, extra = {}) => ({
   ...extra,
 });
 const season = { number: 4, title: 'Coral Reach' };
+const STORY_ENTRIES = [
+  { episode: 4, items: [
+    { kind: 'merge', tribe: { name: 'Rakau', color: '#c77dff', text_color: '#10242a' }, count: 6 },
+    { kind: 'return', person: person('d', 'Ola Pym') },
+  ] },
+  { episode: 3, items: [{ kind: 'exit', person: person('e', 'Pru Quill'), how: 'voted' }] },
+];
+const story = (episode, entries = STORY_ENTRIES) => ({ episode, data: 'ready', entries });
 const facts = { age_when_aired: 30, birthdate: null, hometown: null, career: null };
 
 beforeEach(() => {
   api.getWhosWho.mockResolvedValue(roster(5));
+  api.getStory.mockResolvedValue(story(5));
   api.setEpisode.mockResolvedValue({ episode: 6, season_complete: false });
   api.getBio.mockResolvedValue({ facts, bio: { available: true, more_hidden: false, sections: [] } });
 });
@@ -230,4 +239,84 @@ test('an episode that does not exist is named as such', async () => {
   api.setEpisode.mockRejectedValue(new Error('422 Unprocessable Entity'));
   await userEvent.click(screen.getByRole('button', { name: 'Finished episode 5' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('That episode doesn’t exist.');
+});
+
+test('the Cast tab is open first', async () => {
+  await open();
+  expect(screen.getByRole('tab', { name: 'Cast' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('tab', { name: 'Story' })).toHaveAttribute('aria-selected', 'false');
+});
+
+test('the Story tab lists the finished episodes instead of the cast', async () => {
+  await open();
+  await userEvent.click(screen.getByRole('tab', { name: 'Story' }));
+  expect(screen.getByRole('heading', { name: 'Episode 4' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Pru Quill voted out' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Ann Alpha, Tala' })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('tab', { name: 'Cast' }));
+  expect(screen.getByRole('button', { name: 'Ann Alpha, Tala' })).toBeInTheDocument();
+});
+
+test('arrow keys move between the tabs', async () => {
+  await open();
+  screen.getByRole('tab', { name: 'Cast' }).focus();
+  await userEvent.keyboard('{ArrowRight}');
+  expect(screen.getByRole('tab', { name: 'Story' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('tab', { name: 'Story' })).toHaveFocus();
+  await userEvent.keyboard('{ArrowLeft}');
+  expect(screen.getByRole('tab', { name: 'Cast' })).toHaveFocus();
+});
+
+test('a face in the story opens the bio without previous and next', async () => {
+  await open();
+  await userEvent.click(screen.getByRole('tab', { name: 'Story' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Pru Quill voted out' }));
+  const sheet = await screen.findByRole('dialog', { name: /bio$/ });
+  expect(api.getBio).toHaveBeenLastCalledWith('e', 4, false);
+  expect(within(sheet).queryByRole('button', { name: 'Next castaway' })).not.toBeInTheDocument();
+  expect(within(sheet).queryByRole('button', { name: 'Previous castaway' })).not.toBeInTheDocument();
+});
+
+test('finishing an episode on the Story tab reloads the story', async () => {
+  await open();
+  await userEvent.click(screen.getByRole('tab', { name: 'Story' }));
+  api.getWhosWho.mockResolvedValue(roster(6));
+  api.getStory.mockResolvedValue(story(6, [
+    { episode: 5, items: [{ kind: 'exit', person: person('f', 'Rex Sloan'), how: 'quit' }] }, ...STORY_ENTRIES]));
+  await userEvent.click(screen.getByRole('button', { name: 'Finished episode 5' }));
+  expect(await screen.findByRole('heading', { name: 'Episode 5' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Rex Sloan quit' })).toBeInTheDocument();
+});
+
+test('a story that fails to load says so on the Story tab', async () => {
+  await open();
+  await userEvent.click(screen.getByRole('tab', { name: 'Story' }));
+  api.getStory.mockRejectedValueOnce(new Error('500'));
+  await userEvent.click(screen.getByRole('button', { name: 'Finished episode 5' }));
+  expect(await screen.findByText('Could not load the story.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Finished episode 5' })).toBeDisabled();
+});
+
+test('the live region describes the story on the Story tab', async () => {
+  await open();
+  await userEvent.click(screen.getByRole('tab', { name: 'Story' }));
+  expect(screen.getByRole('status')).toHaveTextContent('Showing episode 5. 2 episodes in the story.');
+});
+
+test('missing episode data shows the same notice on the Story tab', async () => {
+  api.getWhosWho.mockResolvedValue({ episode: 1, data: 'missing', tribes: [], out: [] });
+  api.getStory.mockResolvedValue({ episode: 1, data: 'missing', entries: [] });
+  render(<WhosWho season={season} onClose={() => {}} onChanged={() => {}} />);
+  await userEvent.click(await screen.findByRole('tab', { name: 'Story' }));
+  expect(screen.getByText(/Episode data isn.t available for this season yet/)).toBeInTheDocument();
+});
+
+test('if the cast and the story disagree on the episode, both are fetched again', async () => {
+  api.getStory.mockReset();
+  api.getStory.mockResolvedValueOnce(story(6)).mockResolvedValue(story(5));
+  await open();
+  expect(api.getWhosWho).toHaveBeenCalledTimes(2);
+  expect(api.getStory).toHaveBeenCalledTimes(2);
+  await userEvent.click(screen.getByRole('tab', { name: 'Story' }));
+  expect(screen.getByRole('status')).toHaveTextContent('Showing episode 5. 2 episodes in the story.');
 });

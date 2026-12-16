@@ -14,6 +14,7 @@ export const setStatus = (n, status) =>
   });
 export const getRoads = () => request('/api/roads');
 export const getWhosWho = (n) => request(`/api/seasons/${n}/whos-who`);
+export const getStory = (n) => request(`/api/seasons/${n}/story`);
 export const setEpisode = (n, episode, confirm = false) =>
   request(`/api/seasons/${n}/episode`, {
     method: 'PUT',

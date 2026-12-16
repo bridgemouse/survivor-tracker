@@ -256,3 +256,18 @@ select { width:100%; background:var(--lagoon); border:1px solid var(--reef-line)
 .who-foot p { margin:0; }
 .finish { min-height:52px; width:100%; border:0; border-radius:12px; background:var(--idol); color:var(--ink); font:700 1.3rem/1 var(--display); touch-action:manipulation; }
 .finish:disabled { opacity:.45; }
+
+.who-tabs { display:flex; gap:8px; margin:8px 14px 0; }
+.who-tab { position:relative; flex:1; min-height:44px; background:transparent; border:1px solid var(--reef-line); border-radius:999px; color:var(--foam); font:600 1rem/1 var(--body); touch-action:manipulation; }
+.who-tab[aria-selected="true"] { background:var(--sand); border-color:var(--sand); color:var(--ink); }
+/* The selected tab is also underlined, so it is not marked by colour alone. A border survives forced-colors mode; a fill does not. */
+.who-tab[aria-selected="true"]::after { content:""; position:absolute; inset:auto 24px 8px; border-block-end:3px solid currentColor; }
+.story { display:flex; flex-direction:column; gap:14px; }
+.story-episode h3 { margin:0 0 6px; font:700 1.3rem/1.2 var(--display); color:var(--sand); }
+.story ul { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+.story-person { display:flex; align-items:center; gap:10px; min-height:48px; width:100%; padding:0; background:none; border:0; color:var(--foam); text-align:left; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+.story-person img, .story-person .silhouette { display:block; width:36px; height:48px; flex:none; object-fit:cover; object-position:top; border-radius:6px; background-color:var(--reef-line); }
+.story-note { display:flex; align-items:center; gap:8px; margin:0; color:var(--sand); font-weight:700; }
+.story-note i, .story-tribe i { width:18px; height:5px; flex:none; border-radius:3px; box-shadow:0 0 0 1px rgba(232,243,239,.45); }
+.story-swap ul { margin:6px 0 0 8px; }
+.story-tribe { display:flex; align-items:center; gap:8px; color:var(--mist); font-size:.85rem; }

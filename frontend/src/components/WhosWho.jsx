@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { getWhosWho, setEpisode, setStatus } from '../api';
+import { getStory, getWhosWho, setEpisode, setStatus } from '../api';
 import useDialog from '../useDialog';
 import useWakeLock from '../useWakeLock';
 import BioSheet from './BioSheet';
 import ConfirmVotes from './ConfirmVotes';
 import EpisodeBar from './EpisodeBar';
+import StoryList from './StoryList';
 import { CloseIcon } from './icons';
 
 function Face({ person, out, onSelect }) {
@@ -25,6 +26,8 @@ function Face({ person, out, onSelect }) {
   );
 }
 
+const TABS = [['cast', 'Cast'], ['story', 'Story']];
+
 const NOTICES = {
   missing: 'Episode data isn’t available for this season yet. Open settings and press Refresh data.',
   incomplete: 'Episode data is only partly available: some players could not be matched. The cast strip still works.',
@@ -38,12 +41,21 @@ export default function WhosWho({ season, onClose, onChanged }) {
   const [complete, setComplete] = useState(false);
   const [asking, setAsking] = useState(false);
   const [selected, setSelected] = useState(null);
+  const [story, setStory] = useState(null);
+  const [tab, setTab] = useState('cast');
 
   const close = useCallback(() => { if (!selected && !asking) onClose(); }, [selected, asking, onClose]);
   const ref = useDialog(close);
   useWakeLock();
 
-  const load = useCallback(() => getWhosWho(season.number).then(setData), [season.number]);
+  const load = useCallback(async () => {
+    const both = () => Promise.all([getWhosWho(season.number), getStory(season.number)]);
+    let [who, tale] = await both();
+    // The two requests are separate; if the shared episode moved between them, ask again once.
+    if (who && tale && who.episode !== tale.episode) [who, tale] = await both();
+    setData(who);
+    setStory(tale);
+  }, [season.number]);
   const first = useCallback(() => { setFailed(false); load().catch(() => setFailed(true)); }, [load]);
   useEffect(() => { first(); }, [first]);
 
@@ -84,12 +96,23 @@ export default function WhosWho({ season, onClose, onChanged }) {
 
   const ready = data?.data === 'ready';
   const faces = ready ? [...data.tribes.flatMap((t) => t.members), ...data.out] : [];
-  const index = selected ? faces.findIndex((p) => p.person_key === selected.key) : -1;
+  const storyCount = story?.entries?.length ?? 0;
+  // A face tapped in the story opens its bio alone; one tapped in the cast steps through the cast.
+  const fromStory = Boolean(selected?.person);
+  const index = selected && !fromStory ? faces.findIndex((p) => p.person_key === selected.key) : -1;
+  const sheetPerson = fromStory ? selected.person : faces[index];
   const step = (delta) => {
     const next = faces[index + delta];
     if (next) setSelected({ ...selected, key: next.person_key });
   };
-  const choose = (person, trigger) => setSelected({ key: person.person_key, trigger });
+  const choose = (person, trigger, source) =>
+    setSelected({ key: person.person_key, trigger, person: source === 'story' ? person : null });
+  const onTabKey = (e) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    const next = tab === 'cast' ? 'story' : 'cast';
+    setTab(next);
+    document.getElementById(`who-tab-${next}`)?.focus();
+  };
 
   return (
     // Taps inside the bio sheet and the votes prompt bubble up here through their portals, so only react to the backdrop itself.
@@ -100,18 +123,43 @@ export default function WhosWho({ season, onClose, onChanged }) {
           <button className="icon-btn" aria-label="Close who’s who" onClick={onClose}><CloseIcon /></button>
         </div>
         {data && <EpisodeBar episode={data.episode} busy={busy || failed} onGo={go} />}
+        {data && (
+          <div className="who-tabs" role="tablist" aria-label="Who’s who view" onKeyDown={onTabKey}>
+            {TABS.map(([id, label]) => (
+              <button
+                key={id}
+                id={`who-tab-${id}`}
+                role="tab"
+                aria-selected={tab === id}
+                tabIndex={tab === id ? 0 : -1}
+                className="who-tab"
+                onClick={() => setTab(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         {ready && (
           <p className="visually-hidden" role="status">
-            Showing episode {data.episode}. {data.tribes.reduce((n, t) => n + t.members.length, 0)} players left, {data.out.length} out.
+            {tab === 'story'
+              ? `Showing episode ${data.episode}. ${storyCount} ${storyCount === 1 ? 'episode' : 'episodes'} in the story.`
+              : `Showing episode ${data.episode}. ${data.tribes.reduce((n, t) => n + t.members.length, 0)} players left, ${data.out.length} out.`}
           </p>
         )}
-        <div className="panel-body who-scroll">
+        <div
+          className="panel-body who-scroll"
+          {...(data ? { role: 'tabpanel', id: 'who-panel', 'aria-labelledby': `who-tab-${tab}` } : {})}
+        >
           {!data && !failed && <p className="muted">Loading…</p>}
           {failed && (
-            <p className="error">Could not load who’s who. <button className="chip" onClick={first}>Try again</button></p>
+            <p className="error">
+              {tab === 'story' ? 'Could not load the story.' : 'Could not load who’s who.'}{' '}
+              <button className="chip" onClick={first}>Try again</button>
+            </p>
           )}
           {data && !ready && <p className="muted">{NOTICES[data.data]}</p>}
-          {ready && (
+          {ready && tab === 'cast' && (
             <div className="who-body">
               {data.tribes.map((t) => (
                 <section key={t.name ?? 'none'} className="who-tribe">
@@ -135,6 +183,13 @@ export default function WhosWho({ season, onClose, onChanged }) {
               )}
             </div>
           )}
+          {ready && tab === 'story' && (
+            <StoryList
+              entries={story?.entries ?? []}
+              episode={data.episode}
+              onSelect={(person, trigger) => choose(person, trigger, 'story')}
+            />
+          )}
         </div>
         <div className="panel-foot who-foot">
           {problem && <p className="error" role="alert">{problem}</p>}
@@ -152,16 +207,16 @@ export default function WhosWho({ season, onClose, onChanged }) {
       </div>
       {asking && <ConfirmVotes onCancel={() => setAsking(false)} onConfirm={markWatched} />}
       {/* Rendered on <body> so styles from the dialog cannot reach the sheet. */}
-      {index >= 0 && createPortal(
+      {sheetPerson && createPortal(
         <BioSheet
-          person={faces[index]}
+          person={sheetPerson}
           season={{ number: season.number, title: season.title }}
           returnFocusTo={selected.trigger}
           onClose={() => setSelected(null)}
-          onPrev={index > 0 ? () => step(-1) : null}
-          onNext={index < faces.length - 1 ? () => step(1) : null}
-          prevName={faces[index - 1]?.name}
-          nextName={faces[index + 1]?.name}
+          onPrev={!fromStory && index > 0 ? () => step(-1) : null}
+          onNext={!fromStory && index < faces.length - 1 ? () => step(1) : null}
+          prevName={fromStory ? undefined : faces[index - 1]?.name}
+          nextName={fromStory ? undefined : faces[index + 1]?.name}
         />,
         document.body,
       )}
