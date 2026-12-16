@@ -30,7 +30,7 @@ Spoiler rules are enforced on the server, so hidden information never reaches th
 
 - Winners and finish order are sent only for seasons marked **Watched**.
 - Unwatched casts are grouped by starting tribe.
-- For a season you are watching, **Who's who** shows the cast as of the episode you are about to watch: current tribes, and who is out. It shows nothing from that episode or later, and the saved episode is shared by everyone using the app.
+- For a season you are watching, **Who's who** shows the cast as of the episode you are about to watch: current tribes, and who is out. It shows nothing from that episode or later, and the saved episode is shared by everyone using the app. A **Story** tab lists what happened in each episode you have finished: who left and how, tribe swaps, the merge, and players coming back.
 - A season whose cast is made up of past winners stays locked until you mark it watched.
 - Biographies are hidden section by section until you have seen the seasons they talk about. You can choose to reveal the rest.
 
