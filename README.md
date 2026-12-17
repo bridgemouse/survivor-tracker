@@ -30,7 +30,7 @@ Spoiler rules are enforced on the server, so hidden information never reaches th
 
 - Winners and finish order are sent only for seasons marked **Watched**.
 - Unwatched casts are grouped by starting tribe.
-- For a season you are watching, **Who's who** shows the cast as of the episode you are about to watch: current tribes, and who is out. It shows nothing from that episode or later, and the saved episode is shared by everyone using the app. A **Story** tab lists what happened in each episode you have finished: who left and how, tribe swaps, the merge, and players coming back.
+- For a season you are watching, **Who's who** shows the cast as of the episode you are about to watch: current tribes, and who is out. It shows nothing from that episode or later, and the saved episode is shared by everyone using the app. A **Story** tab lists what happened in each episode you have finished: reward and immunity winners, who left and how, tribe swaps, the merge, and players coming back. A **Scores** tab is a sortable table over the same finished episodes: individual immunity and reward wins, votes against, and how often each player voted for the person who left.
 - A season whose cast is made up of past winners stays locked until you mark it watched.
 - Biographies are hidden section by section until you have seen the seasons they talk about. You can choose to reveal the rest.
 
@@ -48,9 +48,9 @@ docker compose up -d --build
 
 Open `http://localhost:8200`, open **Settings**, and press **Refresh data**. The first run takes about 10 to 15 minutes while it reads the wiki and downloads around a thousand images. Your watch list is stored in a Docker volume and a refresh never changes it.
 
-Press **Refresh data** again whenever a new season or cast appears.
+Press **Refresh data** again to rebuild everything. For a season that is airing, **Update current season** re-reads only that season, and the server does the same check once a day: it asks survivoR whether anything changed and does nothing if it has not. You can mark an episode finished before its results have arrived (up to three ahead); the screens say what is missing and fill in later.
 
-Refresh also downloads episode data (who left and tribe changes) from [survivoR](https://github.com/doehm/survivoR), about 8 MB. If that step fails, your wiki data is untouched and the refresh summary says so.
+Refresh also downloads episode data (who left, tribe changes, challenge winners and votes) from [survivoR](https://github.com/doehm/survivoR), about 22 MB. If that step fails, your wiki data is untouched and the refresh summary says so.
 
 ## Read this before you expose it
 

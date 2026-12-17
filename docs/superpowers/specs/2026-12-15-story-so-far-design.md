@@ -103,3 +103,15 @@ Sent with `Cache-Control: no-store`. Position changes keep using `PUT /api/seaso
 - Earlier exits of a player who left more than once show as plain "left", because the data does not say how.
 - A merge is detected from survivoR's tribe status; a season where that status is missing shows no merge entry.
 - No vote counts or challenge results here; they are held for builds 3 and 4.
+
+## Amendment: challenge winners
+
+Added after the first version shipped. It replaces "Challenge winners, immunity, reward" in the Out list and "no new download" under Principles.
+
+- **Source:** one more survivoR file, `challenge_results` (US rows, about 11 MB, 19 MB for the whole download).
+- **Data:** a new table `challenge_wins(season_number, episode, prize, tribe_key, appearance_id)`; `prize` is `immunity` or `reward`, and exactly one of `tribe_key` and `appearance_id` is set. A tribe's win is stored once for the tribe. A team's or one player's win is stored per player.
+- **Left out:** duels on Redemption Island and Edge of Extinction, and players only chosen to share a reward.
+- **Item:** `{kind: "challenge", prize: "reward"|"immunity"|"both", tribes, people}`. `both` is used when the same side won both prizes in an episode. Items sit after swaps and the merge and before exits, reward first.
+- **Screen:** "Moku won reward", "Moku and Tala won immunity", "Gia Hart won immunity", or "Reward won by" above the players.
+- **Boundary:** as for every other event, only episodes before the saved one, read only by `spoiler.py`.
+- **Old data:** no rows until the next Refresh, so the story reads as it did before.
