@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { getStory, getWhosWho, setEpisode, setStatus } from '../api';
+import { getScores, getStory, getWhosWho, setEpisode, setStatus } from '../api';
 import useDialog from '../useDialog';
 import useWakeLock from '../useWakeLock';
 import BioSheet from './BioSheet';
 import ConfirmVotes from './ConfirmVotes';
 import EpisodeBar from './EpisodeBar';
+import ScoreTable from './ScoreTable';
 import StoryList from './StoryList';
 import { CloseIcon } from './icons';
 
@@ -26,7 +27,12 @@ function Face({ person, out, onSelect }) {
   );
 }
 
-const TABS = [['cast', 'Cast'], ['story', 'Story']];
+const TABS = [['cast', 'Cast'], ['story', 'Story'], ['scores', 'Scores']];
+const LOAD_ERROR = {
+  cast: 'Could not load who’s who.',
+  story: 'Could not load the story.',
+  scores: 'Could not load the scores.',
+};
 
 const NOTICES = {
   missing: 'Episode data isn’t available for this season yet. Open settings and press Refresh data.',
@@ -43,18 +49,22 @@ export default function WhosWho({ season, onClose, onChanged }) {
   const [selected, setSelected] = useState(null);
   const [story, setStory] = useState(null);
   const [tab, setTab] = useState('cast');
+  const [board, setBoard] = useState(null);
 
   const close = useCallback(() => { if (!selected && !asking) onClose(); }, [selected, asking, onClose]);
   const ref = useDialog(close);
   useWakeLock();
 
   const load = useCallback(async () => {
-    const both = () => Promise.all([getWhosWho(season.number), getStory(season.number)]);
-    let [who, tale] = await both();
-    // The two requests are separate; if the shared episode moved between them, ask again once.
-    if (who && tale && who.episode !== tale.episode) [who, tale] = await both();
+    const all = () => Promise.all([getWhosWho(season.number), getStory(season.number), getScores(season.number)]);
+    let [who, tale, totals] = await all();
+    // The requests are separate; if the shared episode moved between them, ask again once.
+    if (who && [tale, totals].some((r) => r && r.episode !== who.episode)) [who, tale, totals] = await all();
     setData(who);
+    // The season can end while you are ahead of its data.
+    if (who?.finished) setComplete(true);
     setStory(tale);
+    setBoard(totals);
   }, [season.number]);
   const first = useCallback(() => { setFailed(false); load().catch(() => setFailed(true)); }, [load]);
   useEffect(() => { first(); }, [first]);
@@ -67,7 +77,7 @@ export default function WhosWho({ season, onClose, onChanged }) {
       result = await setEpisode(season.number, target, confirm);
     } catch (err) {
       setProblem(/^422/.test(err?.message)
-        ? 'That episode doesn’t exist. Check the number and try again.'
+        ? 'That episode isn’t available yet. Check the number, or update the season in settings.'
         : 'Could not save the episode. Check your connection and try again.');
       setBusy(false);
       return;
@@ -95,21 +105,28 @@ export default function WhosWho({ season, onClose, onChanged }) {
   }
 
   const ready = data?.data === 'ready';
+  // Set only when you have finished episodes whose results have not arrived.
+  const through = data?.waiting?.through;
+  const missing = through == null ? null
+    : data.episode - 1 > through + 1 ? `Episodes ${through + 1} to ${data.episode - 1}` : `Episode ${through + 1}`;
   const faces = ready ? [...data.tribes.flatMap((t) => t.members), ...data.out] : [];
   const storyCount = story?.entries?.length ?? 0;
-  // A face tapped in the story opens its bio alone; one tapped in the cast steps through the cast.
-  const fromStory = Boolean(selected?.person);
-  const index = selected && !fromStory ? faces.findIndex((p) => p.person_key === selected.key) : -1;
-  const sheetPerson = fromStory ? selected.person : faces[index];
+  // A face tapped in the story or the scores opens its bio alone; one in the cast steps through the cast.
+  const alone = Boolean(selected?.person);
+  const index = selected && !alone ? faces.findIndex((p) => p.person_key === selected.key) : -1;
+  const sheetPerson = alone ? selected.person : faces[index];
   const step = (delta) => {
     const next = faces[index + delta];
     if (next) setSelected({ ...selected, key: next.person_key });
   };
   const choose = (person, trigger, source) =>
-    setSelected({ key: person.person_key, trigger, person: source === 'story' ? person : null });
+    setSelected({ key: person.person_key, trigger, person: source ? person : null });
   const onTabKey = (e) => {
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-    const next = tab === 'cast' ? 'story' : 'cast';
+    const at = TABS.findIndex(([id]) => id === tab);
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: TABS.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    const [next] = TABS[(to + TABS.length) % TABS.length];
     setTab(next);
     document.getElementById(`who-tab-${next}`)?.focus();
   };
@@ -122,7 +139,8 @@ export default function WhosWho({ season, onClose, onChanged }) {
           <h2>{season.title}</h2>
           <button className="icon-btn" aria-label="Close who’s who" onClick={onClose}><CloseIcon /></button>
         </div>
-        {data && <EpisodeBar episode={data.episode} busy={busy || failed} onGo={go} />}
+        {data && <EpisodeBar episode={data.episode} through={through} busy={busy || failed} onGo={go} />}
+        {missing && <p className="who-waiting">{missing} results aren’t in yet. Showing through episode {through}.</p>}
         {data && (
           <div className="who-tabs" role="tablist" aria-label="Who’s who view" onKeyDown={onTabKey}>
             {TABS.map(([id, label]) => (
@@ -142,9 +160,10 @@ export default function WhosWho({ season, onClose, onChanged }) {
         )}
         {ready && (
           <p className="visually-hidden" role="status">
-            {tab === 'story'
-              ? `Showing episode ${data.episode}. ${storyCount} ${storyCount === 1 ? 'episode' : 'episodes'} in the story.`
-              : `Showing episode ${data.episode}. ${data.tribes.reduce((n, t) => n + t.members.length, 0)} players left, ${data.out.length} out.`}
+            {tab === 'cast' && `Showing episode ${data.episode}. ${data.tribes.reduce((n, t) => n + t.members.length, 0)} players left, ${data.out.length} out.`}
+            {tab === 'story' && `Showing episode ${data.episode}. ${storyCount} ${storyCount === 1 ? 'episode' : 'episodes'} in the story.`}
+            {tab === 'scores' && `Showing episode ${data.episode}. Scores for ${board?.players?.length ?? 0} players.`}
+            {missing && ` ${missing} results aren’t in yet.`}
           </p>
         )}
         <div
@@ -154,7 +173,7 @@ export default function WhosWho({ season, onClose, onChanged }) {
           {!data && !failed && <p className="muted">Loading…</p>}
           {failed && (
             <p className="error">
-              {tab === 'story' ? 'Could not load the story.' : 'Could not load who’s who.'}{' '}
+              {LOAD_ERROR[tab]}{' '}
               <button className="chip" onClick={first}>Try again</button>
             </p>
           )}
@@ -186,8 +205,16 @@ export default function WhosWho({ season, onClose, onChanged }) {
           {ready && tab === 'story' && (
             <StoryList
               entries={story?.entries ?? []}
-              episode={data.episode}
+              episode={through != null ? through + 1 : data.episode}
               onSelect={(person, trigger) => choose(person, trigger, 'story')}
+            />
+          )}
+          {ready && tab === 'scores' && (
+            <ScoreTable
+              players={board?.players ?? []}
+              episode={data.episode}
+              tallied={Boolean(board?.tallied)}
+              onSelect={(person, trigger) => choose(person, trigger, 'scores')}
             />
           )}
         </div>
@@ -213,10 +240,10 @@ export default function WhosWho({ season, onClose, onChanged }) {
           season={{ number: season.number, title: season.title }}
           returnFocusTo={selected.trigger}
           onClose={() => setSelected(null)}
-          onPrev={!fromStory && index > 0 ? () => step(-1) : null}
-          onNext={!fromStory && index < faces.length - 1 ? () => step(1) : null}
-          prevName={fromStory ? undefined : faces[index - 1]?.name}
-          nextName={fromStory ? undefined : faces[index + 1]?.name}
+          onPrev={!alone && index > 0 ? () => step(-1) : null}
+          onNext={!alone && index < faces.length - 1 ? () => step(1) : null}
+          prevName={alone ? undefined : faces[index - 1]?.name}
+          nextName={alone ? undefined : faces[index + 1]?.name}
         />,
         document.body,
       )}

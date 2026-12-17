@@ -85,5 +85,31 @@ test('episode one says nothing has happened yet', () => {
 
 test('later episodes with no recorded events say so', () => {
   render(<StoryList entries={[]} episode={4} onSelect={() => {}} />);
-  expect(screen.getByText('No exits, tribe changes or returns are recorded through episode 3.')).toBeInTheDocument();
+  expect(screen.getByText('No challenge winners, exits or tribe changes are recorded through episode 3.')).toBeInTheDocument();
+});
+
+const win = (prize, tribes = [], people = []) => ({ kind: 'challenge', prize, tribes, people });
+const one = (...items) => <StoryList entries={[{ episode: 2, items }]} episode={3} onSelect={() => {}} />;
+
+test('a tribe win names the tribe', () => {
+  render(one(win('reward', [tribe('Moku')]), win('immunity', [tribe('Moku'), tribe('Tala')])));
+  expect(screen.getByText('Moku won reward')).toBeInTheDocument();
+  expect(screen.getByText('Moku and Tala won immunity')).toBeInTheDocument();
+});
+
+test('one win for both prizes is one line', () => {
+  render(one(win('both', [tribe('Tala')])));
+  expect(screen.getByText('Tala won reward and immunity')).toBeInTheDocument();
+});
+
+test('a single player win reads as a sentence with their face', () => {
+  render(one(win('immunity', [], [person('g', 'Gia Hart')])));
+  expect(screen.getByRole('button', { name: 'Gia Hart won immunity' })).toBeInTheDocument();
+});
+
+test('a team win lists the players under the prize', () => {
+  render(one(win('reward', [], [person('h', 'Hal Iver'), person('k', 'Kit Lowe')])));
+  const group = screen.getByText('Reward won by').closest('li');
+  expect(within(group).getByRole('button', { name: 'Hal Iver' })).toBeInTheDocument();
+  expect(within(group).getByRole('button', { name: 'Kit Lowe' })).toBeInTheDocument();
 });

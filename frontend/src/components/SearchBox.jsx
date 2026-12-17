@@ -1,9 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { search } from '../api';
 
-export default function SearchBox({ onJump, onClose }) {
+export default function SearchBox({ onJump, onClose, closing = false, onClosed }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState([]);
+  const pill = useRef(null);
+  const input = useRef(null);
+
+  // autoFocus only runs on mount; reopening while the pill is still closing reuses this input.
+  useEffect(() => { if (!closing) input.current?.focus(); }, [closing]);
+
+  // Stay mounted while the pill shrinks back into the icon; with no animation this is immediate.
+  useEffect(() => {
+    if (!closing) return undefined;
+    let live = true;
+    const running = pill.current?.getAnimations?.() ?? [];
+    Promise.allSettled(running.map((a) => a.finished)).then(() => { if (live) onClosed?.(); });
+    return () => { live = false; };
+  }, [closing, onClosed]);
 
   useEffect(() => {
     if (q.trim().length < 2) { setResults([]); return undefined; }
@@ -13,14 +27,20 @@ export default function SearchBox({ onJump, onClose }) {
   }, [q]);
 
   return (
-    <div className="search">
-      <input type="search" placeholder="Search castaways" autoFocus value={q} onChange={(e) => setQ(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Escape') onClose?.(); }} />
-      {results.length > 0 && (
+    <div className={closing ? 'search closing' : 'search'}>
+      <div className="search-pill" ref={pill}>
+        <input ref={input} type="search" name="q" placeholder="Search castaways…" aria-label="Search castaways by name" autoFocus
+          autoComplete="off" spellCheck={false} enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Escape') onClose?.(); }} />
+      </div>
+      <p className="visually-hidden" role="status">
+        {results.length > 0 && `${results.length} ${results.length === 1 ? 'castaway' : 'castaways'} found`}
+      </p>
+      {!closing && results.length > 0 && (
         <ul className="results">
           {results.map((p) => (
             <li key={p.person_key}>
-              {p.image ? <img src={p.image} alt="" /> : <div className="silhouette small" />}
+              {p.image ? <img src={p.image} alt="" width="44" height="44" loading="lazy" /> :<div className="silhouette small" />}
               <div>
                 <strong>{p.name}</strong>
                 {p.watched_seasons.length === 0 ? (

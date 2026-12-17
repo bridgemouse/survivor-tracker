@@ -23,7 +23,7 @@ export default function SettingsDrawer({ seasons, onClose, onDataChanged }) {
         </section>
         <section>
           <h3>Season data</h3>
-          <p className="muted">Pulls new casts and photos from the Survivor wiki. Your watched list is never changed.</p>
+          <p className="muted">Refresh data rebuilds every season from the Survivor wiki. Update current season only checks the one that is airing, which the app also does once a day. Your watched list is never changed.</p>
           <RefreshPanel onDone={onDataChanged} />
         </section>
         <section>

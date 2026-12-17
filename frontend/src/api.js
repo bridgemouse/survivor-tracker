@@ -15,6 +15,7 @@ export const setStatus = (n, status) =>
 export const getRoads = () => request('/api/roads');
 export const getWhosWho = (n) => request(`/api/seasons/${n}/whos-who`);
 export const getStory = (n) => request(`/api/seasons/${n}/story`);
+export const getScores = (n) => request(`/api/seasons/${n}/scores`);
 export const setEpisode = (n, episode, confirm = false) =>
   request(`/api/seasons/${n}/episode`, {
     method: 'PUT',
@@ -24,6 +25,8 @@ export const setEpisode = (n, episode, confirm = false) =>
 export const search = (q) => request(`/api/search?q=${encodeURIComponent(q)}`);
 export const startRefresh = () =>
   request('/api/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+export const startCurrentRefresh = () =>
+  request('/api/refresh/current', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 export const getRefreshStatus = () => request('/api/refresh/status');
 export const getBio = (personKey, season, reveal = false) =>
   request(`/api/people/${encodeURIComponent(personKey)}/bio?season=${season}&reveal=${reveal ? 1 : 0}`);

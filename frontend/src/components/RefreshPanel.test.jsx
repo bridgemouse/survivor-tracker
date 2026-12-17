@@ -53,3 +53,50 @@ test('a failed episode import is named but does not fail the refresh', async () 
   expect(await screen.findByText(/Episode data failed: network error contacting episode data/)).toBeInTheDocument();
   expect(screen.getByText(/Done: 51 seasons/)).toBeInTheDocument();
 });
+
+const current = (summary, line = null) => ({ state: 'done', last_refresh_at: null, summary: { mode: 'current', ...summary }, current: line });
+
+test('the current season can be updated on its own', async () => {
+  api.getRefreshStatus.mockResolvedValue({ state: 'idle', last_refresh_at: null, current: null });
+  api.startCurrentRefresh.mockResolvedValue({});
+  render(<RefreshPanel onDone={() => {}} />);
+  screen.getByRole('button', { name: 'Update current season' }).click();
+  await vi.waitFor(() => expect(api.startCurrentRefresh).toHaveBeenCalled());
+  expect(api.startRefresh).not.toHaveBeenCalled();
+});
+
+test.each([
+  [{ season: 51, through: 12, changed: true }, 'Season 51 updated: episode data through episode 12.'],
+  [{ season: 51, through: 12, changed: false }, 'Season 51: no new episode data yet. It runs through episode 12.'],
+  [{ season: 51, through: null, changed: true }, 'Season 51 updated.'],
+  [{ season: null, through: null, changed: false }, 'No season is airing right now.'],
+])('says what an update of the current season did', async (summary, text) => {
+  api.getRefreshStatus.mockResolvedValue(current(summary));
+  render(<RefreshPanel onDone={() => {}} />);
+  expect(await screen.findByText(text)).toBeInTheDocument();
+  expect(screen.queryByText(/Done:/)).not.toBeInTheDocument();
+});
+
+test('says how far the airing season’s data goes and when it was checked', async () => {
+  api.getRefreshStatus.mockResolvedValue({
+    state: 'idle', last_refresh_at: null, current: { season: 51, through: 12, checked_at: '2026-12-16T13:00:00+00:00' },
+  });
+  render(<RefreshPanel onDone={() => {}} />);
+  expect(await screen.findByText(/^Season 51 data runs through episode 12\. Last checked .+\.$/)).toBeInTheDocument();
+});
+
+test.each(['Refresh data', 'Update current season'])('says so when %s is refused because an update is running', async (name) => {
+  api.getRefreshStatus.mockResolvedValue({ state: 'idle', last_refresh_at: null, current: null });
+  api.startRefresh.mockRejectedValue(new Error('409 Conflict'));
+  api.startCurrentRefresh.mockRejectedValue(new Error('409 Conflict'));
+  render(<RefreshPanel onDone={() => {}} />);
+  screen.getByRole('button', { name }).click();
+  expect(await screen.findByText('An update is already running. Try again when it finishes.')).toBeInTheDocument();
+});
+
+test('results are announced', async () => {
+  api.getRefreshStatus.mockResolvedValue(current({ season: null, through: null, changed: false }));
+  render(<RefreshPanel onDone={() => {}} />);
+  const line = await screen.findByText('No season is airing right now.');
+  expect(line.closest('[aria-live="polite"]')).not.toBeNull();
+});

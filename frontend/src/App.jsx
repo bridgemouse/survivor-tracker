@@ -8,7 +8,7 @@ import ListControls from './components/ListControls';
 import FilterPanel from './components/FilterPanel';
 import SearchBox from './components/SearchBox';
 import SeasonCard from './components/SeasonCard';
-import { GearIcon, SearchIcon } from './components/icons';
+import { CloseIcon, GearIcon, SearchIcon } from './components/icons';
 import NowWatching from './components/NowWatching';
 import SettingsDrawer from './components/SettingsDrawer';
 import SeasonTrail from './components/SeasonTrail';
@@ -22,6 +22,7 @@ export default function App() {
   const [roads, setRoads] = useState([]);
   const [filtering, setFiltering] = useState(false);
   const [searching, setSearching] = useState(false);
+  const [searchClosing, setSearchClosing] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const searchButton = useRef(null);
 
@@ -31,6 +32,8 @@ export default function App() {
   }, []);
   const closeFilters = useCallback(() => setFiltering(false), []);
   const closeAll = useCallback(() => setBrowsing(false), []);
+  const searchClosed = useCallback(() => { setSearching(false); setSearchClosing(false); }, []);
+  const searchOpen = searching && !searchClosing;
   useEffect(() => { load(); }, [load]);
 
   const closeSettings = useCallback(() => { setSettings(false); load(); }, [load]);
@@ -38,14 +41,20 @@ export default function App() {
   function jump(number) {
     setFilters(DEFAULT_FILTERS);
     setExpanded(number);
-    setSearching(false);
+    searchClosed();
     setBrowsing(false);
     setTimeout(() => document.getElementById(`season-${number}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 50);
   }
 
   function closeSearch() {
-    setSearching(false);
+    setSearchClosing(true);
     searchButton.current?.focus();
+  }
+
+  function toggleSearch() {
+    if (searchOpen) return closeSearch();
+    setSearchClosing(false);
+    setSearching(true);
   }
 
   const visible = applyFilters(seasons, filters, roads);
@@ -56,12 +65,14 @@ export default function App() {
     <SeasonNav.Provider value={{ jump, titleOf, logoOf }}>
     <div className="app">
       <header>
-        <div className="masthead">
+        <div className={searchOpen ? 'masthead searching' : 'masthead'}>
           <h1><img src={title} alt="Survivor Tracker" width="1080" height="122" /></h1>
-          <button ref={searchButton} className="icon-btn" aria-label="Search castaways" aria-expanded={searching} onClick={() => setSearching(!searching)}><SearchIcon /></button>
+          {searching && <SearchBox onJump={jump} onClose={closeSearch} closing={searchClosing} onClosed={searchClosed} />}
+          <button ref={searchButton} className="icon-btn search-toggle" aria-label="Search castaways" aria-expanded={searchOpen} onClick={toggleSearch}>
+            {searchOpen ? <CloseIcon /> : <SearchIcon />}
+          </button>
           <button className="icon-btn" aria-label="Open settings" onClick={() => setSettings(true)}><GearIcon /></button>
         </div>
-        {searching && <SearchBox onJump={jump} onClose={closeSearch} />}
         <SeasonTrail seasons={seasons} onOpen={() => setBrowsing(true)} />
         <NowWatching seasons={seasons} onChanged={load} />
       </header>

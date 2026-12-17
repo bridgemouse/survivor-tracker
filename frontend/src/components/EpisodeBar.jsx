@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NextIcon, PrevIcon } from './icons';
 
-export default function EpisodeBar({ episode, busy, onGo }) {
+export default function EpisodeBar({ episode, through, busy, onGo }) {
   const [open, setOpen] = useState(false);
   const [skip, setSkip] = useState('');
   const [ask, setAsk] = useState(null);
@@ -29,7 +29,7 @@ export default function EpisodeBar({ episode, busy, onGo }) {
         <button className="icon-btn" aria-label="Previous episode" disabled={busy || episode <= 1} onClick={() => onGo(episode - 1)}><PrevIcon /></button>
         <button className="ep-label" aria-expanded={open} onClick={() => setOpen(!open)}>
           <strong>Episode {episode}</strong>
-          <span>{episode > 1 ? `Shows everything through episode ${episode - 1}` : 'Shows the cast before the first episode'}</span>
+          <span>{episode > 1 ? `Shows everything through episode ${through ?? episode - 1}` : 'Shows the cast before the first episode'}</span>
         </button>
         <button className="icon-btn" aria-label="Next episode" disabled={busy} onClick={() => onGo(episode + 1)}><NextIcon /></button>
       </div>

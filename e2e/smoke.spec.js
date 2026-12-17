@@ -99,9 +99,16 @@ test('cards, cast strip, bio sheet with spoiler gating, status, locked season, s
 
   // Search: Ben Beta appears in watched S1 only
   await page.getByRole('button', { name: 'Search castaways' }).click();
-  await page.getByPlaceholder('Search castaways').fill('ben');
+  await page.getByPlaceholder('Search castaways…').fill('ben');
   await expect(page.getByRole('button', { name: /S1 Borneo/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /S2/ })).toHaveCount(0);
+  // The search grows across the title and stops short of settings, which stays usable
+  await page.waitForTimeout(300);
+  const pill = await page.locator('.search-pill').boundingBox();
+  const gear = await page.getByRole('button', { name: 'Open settings' }).boundingBox();
+  expect(pill.x + pill.width).toBeLessThanOrEqual(gear.x + 1);
+  await page.getByRole('button', { name: 'Search castaways' }).click();
+  await expect(page.getByPlaceholder('Search castaways…')).toHaveCount(0);
 
   expect(blocked).toEqual([]); // nothing the app needs is blocked by its own policy
 });
