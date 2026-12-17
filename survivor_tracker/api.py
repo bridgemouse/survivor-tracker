@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import bios, db, faces, photos, scrape, spoiler
+from . import bios, current, db, faces, photos, scrape, spoiler
 from .refresh import RefreshJob
 from .wiki import WikiClient
 
@@ -34,7 +34,8 @@ def episode_refusal(exc):
     return HTTPException(422 if exc.code == "no_such_episode" else 409, exc.code)
 
 
-def create_app(db_path, images_dir, frontend_dir=None, runner=None, meta_path="seasons_meta.yaml", wiki=None):
+def create_app(db_path, images_dir, frontend_dir=None, runner=None, meta_path="seasons_meta.yaml", wiki=None,
+               current_runner=None):
     images_dir = Path(images_dir)
     images_dir.mkdir(parents=True, exist_ok=True)
     boot = db.connect(db_path)
@@ -124,6 +125,16 @@ def create_app(db_path, images_dir, frontend_dir=None, runner=None, meta_path="s
             raise HTTPException(404, "season not found")
         return data
 
+    @app.get("/api/seasons/{number}/scores")
+    def get_scores(number: int, conn=Depends(get_conn)):
+        try:
+            data = spoiler.scores(conn, number)
+        except spoiler.EpisodeError as exc:
+            raise episode_refusal(exc) from None
+        if data is None:
+            raise HTTPException(404, "season not found")
+        return data
+
     @app.put("/api/seasons/{number}/episode")
     def put_episode(number: int, body: EpisodeBody, conn=Depends(get_conn)):
         try:
@@ -165,6 +176,31 @@ def create_app(db_path, images_dir, frontend_dir=None, runner=None, meta_path="s
             raise HTTPException(404, "photo not found")
         return FileResponse(path)
 
+    def run_current(force):
+        if current_runner is not None:
+            return current_runner(force)
+        return current.update_current_default(db_path, images_dir, meta_path, force=force, progress=job.set_progress)
+
+    # The server's daily check; it shares the one refresh slot with the buttons.
+    def check_current():
+        conn = db.connect(db_path)
+        try:
+            if not conn.execute("SELECT 1 FROM seasons LIMIT 1").fetchone():
+                return None  # nothing to update until the first Refresh data
+        finally:
+            conn.close()
+        return job.start(lambda: run_current(False))
+
+    app.state.check_current = check_current
+
+    @app.post("/api/refresh/current")
+    def start_current_refresh(request: Request):
+        if not request.headers.get("content-type", "").startswith("application/json"):
+            return JSONResponse({"detail": "send Content-Type: application/json"}, status_code=415)
+        if not job.start(lambda: run_current(True)):
+            return JSONResponse({"detail": "refresh already running"}, status_code=409)
+        return JSONResponse({"started": True}, status_code=202)
+
     @app.post("/api/refresh")
     def start_refresh(request: Request):
         # A JSON content type forces a CORS preflight, so other websites cannot trigger a refresh.
@@ -176,7 +212,8 @@ def create_app(db_path, images_dir, frontend_dir=None, runner=None, meta_path="s
 
     @app.get("/api/refresh/status")
     def refresh_status(conn=Depends(get_conn)):
-        return {**job.status(), "last_refresh_at": db.get_meta(conn, "last_refresh_at")}
+        return {**job.status(), "last_refresh_at": db.get_meta(conn, "last_refresh_at"),
+                "current": current.status(conn)}
 
     app.mount("/img", StaticFiles(directory=str(images_dir)), name="img")
     if frontend_dir and Path(frontend_dir).is_dir():

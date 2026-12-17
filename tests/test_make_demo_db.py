@@ -57,8 +57,27 @@ def test_demo_story_has_every_kind_of_item(tmp_path):
     conn.commit()
     found = {e["episode"]: e["items"] for e in spoiler.story(conn, 4)["entries"]}
     assert sorted(found) == [1, 2, 3, 4]
-    assert [i["kind"] for i in found[4]] == ["merge", "return"]
+    assert [i["kind"] for i in found[4]] == ["merge", "challenge", "challenge", "return"]
     assert found[4][0]["tribe"]["name"] == "Rakau" and found[4][0]["count"] == 6
-    assert [i["kind"] for i in found[3]] == ["swap", "exit"]
-    assert [(i["person"]["name"], i["how"]) for i in found[2]] == [("Mae Nox", "medical"), ("Ola Pym", "voted")]
-    assert [(i["person"]["name"], i["how"]) for i in found[1]] == [("Ina Joss", "quit")]
+    assert [i["kind"] for i in found[3]] == ["swap", "challenge", "exit"]
+    assert [(i["person"]["name"], i["how"]) for i in found[2] if i["kind"] == "exit"] == [("Mae Nox", "medical"), ("Ola Pym", "voted")]
+    assert [(i["person"]["name"], i["how"]) for i in found[1] if i["kind"] == "exit"] == [("Ina Joss", "quit")]
+    assert [i["prize"] for i in found[1] if i["kind"] == "challenge"] == ["both"]
+
+
+def test_demo_board_changes_with_the_episode(tmp_path):
+    from survivor_tracker import db, spoiler
+    mod = load_script()
+    mod.main(tmp_path)
+    conn = db.connect(tmp_path / "survivor.db")
+
+    def board(episode):
+        conn.execute("UPDATE episode_position SET episode = ? WHERE season_number = 4", (episode,))
+        conn.commit()
+        return {p["name"]: p for p in spoiler.scores(conn, 4)["players"]}
+
+    later, earlier = board(5), board(4)
+    gia = ("immunity", "reward", "votes_against", "right", "counted")
+    assert tuple(later["Gia Hart"][k] for k in gia) == (1, 0, 0, 3, 3)
+    assert tuple(earlier["Gia Hart"][k] for k in gia) == (0, 0, 0, 3, 3)
+    assert later["Pru Quill"]["left_episode"] == 3 and later["Pru Quill"]["votes_against"] == 2

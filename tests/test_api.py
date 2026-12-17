@@ -208,3 +208,42 @@ def test_security_headers_and_no_public_api_docs(client):
     assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
     for path in ("/docs", "/redoc", "/openapi.json"):
         assert client.get(path).status_code == 404, path
+
+
+def current_client(tmp_path, runner):
+    return TestClient(api.create_app(tmp_path / "c.db", tmp_path / "images", current_runner=runner))
+
+
+def test_updating_the_current_season_runs_the_forced_update(tmp_path):
+    forced = []
+    c = current_client(tmp_path, lambda force: forced.append(force) or {"mode": "current"})
+    assert c.post("/api/refresh/current", content="x").status_code == 415
+    assert c.post("/api/refresh/current", json={}).status_code == 202
+    for _ in range(200):
+        if c.get("/api/refresh/status").json()["state"] == "done":
+            break
+        time.sleep(0.01)
+    assert forced == [True]
+    assert c.get("/api/refresh/status").json()["current"] is None
+
+
+def test_the_daily_check_is_not_forced(tmp_path):
+    forced = []
+    app = api.create_app(tmp_path / "c.db", tmp_path / "images", current_runner=lambda force: forced.append(force) or {})
+    conn = db.connect(tmp_path / "c.db")
+    conn.execute("INSERT INTO seasons (number, title) VALUES (1, 'Coral')")
+    conn.commit()
+    app.state.check_current()
+    for _ in range(200):
+        if forced:
+            break
+        time.sleep(0.01)
+    assert forced == [False]
+
+
+def test_the_daily_check_does_nothing_on_an_empty_install(tmp_path):
+    forced = []
+    app = api.create_app(tmp_path / "c.db", tmp_path / "images", current_runner=lambda force: forced.append(force) or {})
+    app.state.check_current()
+    time.sleep(0.05)
+    assert forced == [] and TestClient(app).get("/api/refresh/status").json()["state"] == "idle"

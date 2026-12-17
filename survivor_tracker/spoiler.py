@@ -384,6 +384,59 @@ def _data_state(conn, number):
     return row["state"] if row else None
 
 
+AHEAD = 3  # episodes a user may finish before their data arrives
+
+
+def newest_imported(conn):
+    """The highest season that has episode data, or None. A later season may be listed before it has any."""
+    return conn.execute("SELECT MAX(season_number) AS n FROM episode_data_status").fetchone()["n"]
+
+
+def data_span(conn, number):
+    """(complete, last episode in the data). complete is None for a season imported before it was recorded."""
+    status = conn.execute("SELECT complete FROM episode_data_status WHERE season_number = ?", (number,)).fetchone()
+    last = conn.execute("SELECT MAX(number) AS last FROM episodes WHERE season_number = ?", (number,)).fetchone()
+    return (status["complete"] if status else None), last["last"]
+
+
+def _view(conn, number):
+    """The episode to show, and how it stands against the data: (episode, waiting, finished)."""
+    saved = _position(conn, number)
+    complete, last = data_span(conn, number)
+    if last is not None and complete == 0 and saved - 1 > last:
+        return saved, {"through": last}, False  # the only case that says where the data ends
+    if last is not None and complete == 1 and saved > last:
+        return last + 1, None, True  # the season ended while the user was ahead of the data
+    return saved, None, False
+
+
+def _left_before(conn, number, episode):
+    """{appearance id: episode they left} for those out after the episodes before `episode`."""
+    left = {}
+    for e in conn.execute(
+        "SELECT re.appearance_id, re.episode, re.kind FROM roster_events re "
+        "JOIN appearances a ON a.id = re.appearance_id "
+        "WHERE a.season_number = ? AND re.episode < ? ORDER BY re.episode, re.rowid", (number, episode)
+    ):
+        if e["kind"] == "out":
+            left[e["appearance_id"]] = e["episode"]
+        else:
+            left.pop(e["appearance_id"], None)
+    return left
+
+
+def _season_people(conn, number):
+    """{appearance id: roster item without a tribe}, in name order."""
+    watched = _watched_seasons_by_person(conn)
+    return {
+        r["id"]: _cast_item({**dict(r), "tribe_name": None, "tribe_color": None, "tribe_text": None}, watched, number)
+        for r in conn.execute(
+            "SELECT a.id, a.person_id, p.key AS person_key, p.name, a.age, a.hometown, a.occupation, a.image_path "
+            "FROM appearances a JOIN people p ON p.id = a.person_id WHERE a.season_number = ? "
+            "ORDER BY p.name COLLATE NOCASE, p.wiki_title", (number,))
+    }
+
+
 def _roster_at(conn, number, episode):
     """Who is where after the episodes before `episode`: only events earlier than it count."""
     rows = conn.execute(
@@ -396,16 +449,7 @@ def _roster_at(conn, number, episode):
     tribes = {r["key"]: r for r in conn.execute(
         "SELECT key, name, color, text_color FROM tribes WHERE season_number = ?", (number,))}
     tribe_of = {r["id"]: r["start_key"] for r in rows}
-    left = {}
-    for e in conn.execute(
-        "SELECT re.appearance_id, re.episode, re.kind FROM roster_events re "
-        "JOIN appearances a ON a.id = re.appearance_id "
-        "WHERE a.season_number = ? AND re.episode < ? ORDER BY re.episode, re.rowid", (number, episode)
-    ):
-        if e["kind"] == "out":
-            left[e["appearance_id"]] = e["episode"]
-        else:
-            left.pop(e["appearance_id"], None)
+    left = _left_before(conn, number, episode)
     for e in conn.execute(
         "SELECT te.appearance_id, te.tribe_key FROM tribe_events te "
         "JOIN appearances a ON a.id = te.appearance_id "
@@ -444,33 +488,68 @@ def whos_who(conn, number):
     """The cast as of the saved episode. None for an unknown season; EpisodeError unless in progress."""
     if _in_progress(conn, number) is None:
         return None
-    episode = _position(conn, number)
+    episode, waiting, finished = _view(conn, number)
     state = _data_state(conn, number)
     if state != "ready":
         return {"episode": episode, "data": state or "missing", "tribes": [], "out": []}
-    return {"episode": episode, "data": "ready", **_roster_at(conn, number, episode)}
+    return {"episode": episode, "data": "ready", "waiting": waiting, "finished": finished,
+            **_roster_at(conn, number, episode)}
+
+
+def scores(conn, number):
+    """Each player's totals over the finished episodes. None for an unknown season; EpisodeError unless in progress."""
+    if _in_progress(conn, number) is None:
+        return None
+    episode, waiting, _ = _view(conn, number)
+    state = _data_state(conn, number)
+    if state != "ready":
+        return {"episode": episode, "data": state or "missing", "tallied": False, "players": []}
+    # The import records that it counted votes. Rows also prove it, for databases filled before the flag existed;
+    # the flag is what covers a season with nothing to count yet.
+    tallied = conn.execute(
+        "SELECT 1 FROM episode_data_status WHERE season_number = ? AND tallied = 1 "
+        "UNION SELECT 1 FROM player_tallies WHERE season_number = ? LIMIT 1", (number, number)).fetchone() is not None
+    totals = {r["appearance_id"]: r for r in conn.execute(
+        "SELECT appearance_id, SUM(immunity_wins) AS immunity, SUM(reward_wins) AS reward, "
+        "SUM(votes_against) AS votes_against, SUM(right_votes) AS right_total, SUM(counted_votes) AS counted "
+        "FROM player_tallies WHERE season_number = ? AND episode < ? GROUP BY appearance_id", (number, episode))}
+    left = _left_before(conn, number, episode)
+    players = []
+    for appearance_id, person in _season_people(conn, number).items():
+        total = totals.get(appearance_id)
+        players.append({
+            **person,
+            "immunity": total["immunity"] if total else 0,
+            "reward": total["reward"] if total else 0,
+            "votes_against": total["votes_against"] if total else 0,
+            "right": total["right_total"] if total else 0,
+            "counted": total["counted"] if total else 0,
+            "left_episode": left.get(appearance_id),
+        })
+    return {"episode": episode, "data": "ready", "waiting": waiting, "tallied": tallied, "players": players}
 
 
 def set_episode(conn, number, episode, confirm=False):
-    """Move the saved episode. The episode after the last means the season is finished."""
+    """Move the saved episode. In a complete season the episode after the last means the season is finished."""
     if _in_progress(conn, number) is None:
         return None
     last = conn.execute(
         "SELECT MAX(number) AS last FROM episodes WHERE season_number = ?", (number,)).fetchone()["last"]
     if _data_state(conn, number) != "ready" or last is None:
         raise EpisodeError("no_episode_data")
-    if episode < 1 or episode > last + 1:
+    open_season = data_span(conn, number)[0] == 0
+    if episode < 1 or episode > last + 1 + (AHEAD if open_season else 0):
         raise EpisodeError("no_such_episode")
     if episode > _position(conn, number) + 1 and not confirm:
         raise EpisodeError("confirm_required")
-    stored = min(episode, last)
+    stored = episode if open_season else min(episode, last)
     conn.execute(
         "INSERT INTO episode_position (season_number, episode, updated_at) VALUES (?, ?, ?) "
         "ON CONFLICT(season_number) DO UPDATE SET episode = excluded.episode, updated_at = excluded.updated_at",
         (number, stored, db.now_iso()),
     )
     conn.commit()
-    return {"episode": stored, "season_complete": episode == last + 1}
+    return {"episode": stored, "season_complete": not open_season and episode == last + 1}
 
 
 def _by_name(person):
@@ -479,14 +558,7 @@ def _by_name(person):
 
 def _story_at(conn, number, episode):
     """What happened in each episode before `episode`, newest first. Only earlier events are read."""
-    watched = _watched_seasons_by_person(conn)
-    people = {}
-    for r in conn.execute(
-        "SELECT a.id, a.person_id, p.key AS person_key, p.name, a.age, a.hometown, a.occupation, a.image_path "
-        "FROM appearances a JOIN people p ON p.id = a.person_id WHERE a.season_number = ?", (number,)
-    ):
-        people[r["id"]] = _cast_item(
-            {**dict(r), "tribe_name": None, "tribe_color": None, "tribe_text": None}, watched, number)
+    people = _season_people(conn, number)
     tribes = {r["key"]: r for r in conn.execute(
         "SELECT key, name, color, text_color FROM tribes WHERE season_number = ?", (number,))}
 
@@ -513,8 +585,39 @@ def _story_at(conn, number, episode):
         if m["episode"] < episode:
             moves[m["episode"]].append(m)
 
+    wins = defaultdict(lambda: {"immunity": (set(), set()), "reward": (set(), set())})  # (tribe keys, people)
+    for w in conn.execute(
+        "SELECT episode, prize, tribe_key, appearance_id FROM challenge_wins "
+        "WHERE season_number = ? AND episode < ?", (number, episode)
+    ):
+        keys, winners = wins[w["episode"]][w["prize"]]
+        if w["tribe_key"] is None:
+            winners.add(w["appearance_id"])
+        else:
+            keys.add(w["tribe_key"])
+
+    def challenge_item(prize, keys, winners):
+        return {"kind": "challenge", "prize": prize,
+                "tribes": sorted((tribe_info(key) for key in keys), key=lambda t: (t["name"] or "").casefold()),
+                "people": sorted((people[a] for a in winners), key=_by_name)}
+
+    def challenge_items(e):
+        if e not in wins:
+            return []
+        reward, immunity = wins[e]["reward"], wins[e]["immunity"]
+        # "both": one challenge for both prizes, won by the same side.
+        found = [("both", reward)] if reward == immunity else [("reward", reward), ("immunity", immunity)]
+        items = []
+        for prize, (keys, winners) in found:
+            # A tribe's win and a player's win are separate items, because the screen words them differently.
+            if keys:
+                items.append(challenge_item(prize, keys, ()))
+            if winners:
+                items.append(challenge_item(prize, (), winners))
+        return items
+
     entries = []
-    for e in sorted(set(roster) | set(moves), reverse=True):
+    for e in sorted(set(roster) | set(moves) | set(wins), reverse=True):
         returning = {r["appearance_id"] for r in roster[e] if r["kind"] == "back"}
         merged, ordinary = [], []
         for m in moves[e]:
@@ -538,6 +641,7 @@ def _story_at(conn, number, episode):
             swap = [{**tribe_info(key), "members": sorted(members, key=_by_name)}
                     for key, members in groups.items()]
             items.append({"kind": "swap", "tribes": sorted(swap, key=lambda t: (t["name"] or "").casefold())})
+        items.extend(challenge_items(e))
         for kind in ("out", "back"):
             for r in sorted((r for r in roster[e] if r["kind"] == kind),
                             key=lambda r: _by_name(people[r["appearance_id"]])):
@@ -553,8 +657,8 @@ def story(conn, number):
     """The log of finished episodes. None for an unknown season; EpisodeError unless in progress."""
     if _in_progress(conn, number) is None:
         return None
-    episode = _position(conn, number)
+    episode, waiting, _ = _view(conn, number)
     state = _data_state(conn, number)
     if state != "ready":
         return {"episode": episode, "data": state or "missing", "entries": []}
-    return {"episode": episode, "data": "ready", "entries": _story_at(conn, number, episode)}
+    return {"episode": episode, "data": "ready", "waiting": waiting, "entries": _story_at(conn, number, episode)}

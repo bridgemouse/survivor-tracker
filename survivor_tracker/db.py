@@ -86,7 +86,28 @@ CREATE TABLE IF NOT EXISTS episode_position (
 );
 CREATE TABLE IF NOT EXISTS episode_data_status (
   season_number INTEGER PRIMARY KEY REFERENCES seasons(number) ON DELETE CASCADE,
-  state TEXT NOT NULL CHECK (state IN ('ready','incomplete'))
+  state TEXT NOT NULL CHECK (state IN ('ready','incomplete')),
+  tallied INTEGER NOT NULL DEFAULT 0,
+  complete INTEGER
+);
+CREATE TABLE IF NOT EXISTS challenge_wins (
+  season_number INTEGER NOT NULL REFERENCES seasons(number) ON DELETE CASCADE,
+  episode INTEGER NOT NULL,
+  prize TEXT NOT NULL CHECK (prize IN ('immunity','reward')),
+  tribe_key TEXT,
+  appearance_id INTEGER REFERENCES appearances(id) ON DELETE CASCADE,
+  CHECK ((tribe_key IS NULL) != (appearance_id IS NULL))
+);
+CREATE TABLE IF NOT EXISTS player_tallies (
+  season_number INTEGER NOT NULL REFERENCES seasons(number) ON DELETE CASCADE,
+  episode INTEGER NOT NULL,
+  appearance_id INTEGER NOT NULL REFERENCES appearances(id) ON DELETE CASCADE,
+  immunity_wins INTEGER NOT NULL DEFAULT 0 CHECK (immunity_wins >= 0),
+  reward_wins INTEGER NOT NULL DEFAULT 0 CHECK (reward_wins >= 0),
+  votes_against INTEGER NOT NULL DEFAULT 0 CHECK (votes_against >= 0),
+  right_votes INTEGER NOT NULL DEFAULT 0 CHECK (right_votes >= 0),
+  counted_votes INTEGER NOT NULL DEFAULT 0 CHECK (counted_votes >= 0),
+  PRIMARY KEY (season_number, episode, appearance_id)
 );
 """
 
@@ -110,6 +131,8 @@ def connect(path):
 NEW_COLUMNS = (
     ("roster_events", "how", "TEXT CHECK (how IS NULL OR how IN ('voted','quit','medical','other'))"),
     ("tribe_events", "merged", "INTEGER NOT NULL DEFAULT 0"),
+    ("episode_data_status", "tallied", "INTEGER NOT NULL DEFAULT 0"),
+    ("episode_data_status", "complete", "INTEGER"),
 )
 
 

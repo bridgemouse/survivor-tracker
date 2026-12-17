@@ -135,3 +135,64 @@ def test_a_season_not_in_progress_is_refused(conn):
     with pytest.raises(spoiler.EpisodeError) as refused:
         spoiler.story(conn, 1)
     assert refused.value.code == "not_in_progress"
+
+
+def tribal(conn, episode, prize, key):
+    conn.execute("INSERT INTO challenge_wins (season_number, episode, prize, tribe_key) VALUES (1, ?, ?, ?)",
+                 (episode, prize, key))
+
+
+def solo(conn, episode, prize, appearance_id):
+    conn.execute("INSERT INTO challenge_wins (season_number, episode, prize, appearance_id) VALUES (1, ?, ?, ?)",
+                 (episode, prize, appearance_id))
+
+
+def challenges(items):
+    return [(i["prize"], [t["name"] for t in i["tribes"]], [p["name"] for p in i["people"]])
+            for i in items if i["kind"] == "challenge"]
+
+
+def test_challenge_wins_come_before_who_left(season):
+    tribal(season, 2, "reward", "b")
+    tribal(season, 2, "immunity", "a")
+    season.commit()
+    at(season, 3)
+    found = entries(season)[2]
+    assert [i["kind"] for i in found] == ["challenge", "challenge", "exit"]
+    assert challenges(found) == [("reward", ["Moku"], []), ("immunity", ["Tala"], [])]
+
+
+def test_one_winner_of_both_prizes_is_one_item(season):
+    tribal(season, 1, "reward", "a")
+    tribal(season, 1, "immunity", "a")
+    season.commit()
+    at(season, 2)
+    assert challenges(entries(season)[1]) == [("both", ["Tala"], [])]
+
+
+def test_player_wins_list_the_players(season):
+    ids = ids_of(season)
+    solo(season, 4, "immunity", ids["Ann Alpha"])
+    solo(season, 4, "reward", ids["Eli Eps"])
+    solo(season, 4, "reward", ids["Dee Delta"])
+    season.commit()
+    at(season, 5)
+    assert challenges(entries(season)[4]) == [
+        ("reward", [], ["Dee Delta", "Eli Eps"]), ("immunity", [], ["Ann Alpha"])]
+
+
+def test_wins_from_the_saved_episode_or_later_are_not_sent(season):
+    tribal(season, 3, "immunity", "c")
+    solo(season, 4, "immunity", ids_of(season)["Eli Eps"])
+    season.commit()
+    at(season, 3)
+    text = json.dumps(spoiler.story(season, 1))
+    assert "Rakau" not in text and "Eli" not in text
+
+
+def test_a_tribe_win_and_a_player_win_for_one_prize_are_both_listed(season):
+    tribal(season, 2, "immunity", "a")
+    solo(season, 2, "immunity", ids_of(season)["Cy Gamma"])
+    season.commit()
+    at(season, 3)
+    assert challenges(entries(season)[2]) == [("immunity", ["Tala"], []), ("immunity", [], ["Cy Gamma"])]

@@ -36,17 +36,17 @@ class RefreshJob:
         self._lock = threading.Lock()
         self._state = {"state": "idle", "summary": None, "error": None}
 
-    def start(self):
+    def start(self, runner=None):
         with self._lock:
             if self._state["state"] == "running":
                 return False
             self._state = {"state": "running", "summary": None, "error": None, "progress": None}
-        threading.Thread(target=self._run, daemon=True).start()
+        threading.Thread(target=self._run, args=(runner or self._runner,), daemon=True).start()
         return True
 
-    def _run(self):
+    def _run(self, runner):
         try:
-            summary = self._runner()
+            summary = runner()
             result = {"state": "done", "summary": summary, "error": None}
         except Exception as exc:  # noqa: BLE001 - surfaced to the UI as a message
             result = {"state": "failed", "summary": None, "error": describe_error(exc)}
@@ -62,3 +62,13 @@ class RefreshJob:
     def status(self):
         with self._lock:
             return dict(self._state)
+
+
+def run_daily(start, stop, first=300, every=86400, retry=3600):
+    """Call start() after `first` seconds and then every `every` seconds, until `stop` is set.
+
+    start() returns False when another refresh holds the slot; that check is tried again after `retry`.
+    """
+    wait = first
+    while not stop.wait(wait):
+        wait = retry if start() is False else every

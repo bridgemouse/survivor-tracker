@@ -230,12 +230,18 @@ def _make_face_crops(images_dir):
     ensure_face_crops(images_dir)
 
 
-def import_episode_data(conn, fetch=None, progress=None):
+def import_episode_data(conn, fetch=None, progress=None, etags=None):
     """Second refresh step. Never raises: a failure is returned as {"error": ...} and earlier data stays."""
     from .refresh import describe_error  # late: refresh imports this module
     try:
+        if etags is None and fetch is None:
+            etags = episodes.current_etags
+        tags = etags() if etags else None  # read before downloading, so a change in between is seen next time
         data = (fetch or episodes.fetch_files)()
-        return episodes.import_all(conn, data, progress)
+        counts = episodes.import_all(conn, data, progress)
+        if tags:
+            db.set_meta(conn, "episode_etags", json.dumps(tags))
+        return counts
     except Exception as exc:  # noqa: BLE001 - reported in the refresh summary
         conn.rollback()
         return {"error": describe_error(exc, "episode data")}

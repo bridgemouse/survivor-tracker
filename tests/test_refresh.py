@@ -125,3 +125,40 @@ def test_describe_error_names_the_source():
     status = httpx.HTTPStatusError("bad", request=request, response=response)
     assert describe_error(status, "episode data") == "episode data returned HTTP 503"
     assert describe_error(httpx.ConnectError("boom", request=request)) == "network error contacting wiki"
+
+
+def test_a_job_can_run_a_different_runner():
+    job = RefreshJob(lambda: {"mode": "full"})
+    assert job.start(lambda: {"mode": "current"})
+    wait_done(job)
+    assert job.status()["summary"] == {"mode": "current"}
+
+
+def test_the_daily_check_waits_a_little_then_runs_once_a_day():
+    from survivor_tracker.refresh import run_daily
+
+    class Stop:
+        waits = []
+
+        def wait(self, seconds):
+            self.waits.append(seconds)
+            return len(self.waits) > 3
+
+    calls, stop = [], Stop()
+    run_daily(lambda: calls.append(1), stop)
+    assert len(calls) == 3 and stop.waits == [300, 86400, 86400, 86400]
+
+
+def test_a_check_that_finds_the_app_busy_tries_again_in_an_hour():
+    from survivor_tracker.refresh import run_daily
+
+    class Stop:
+        waits = []
+
+        def wait(self, seconds):
+            self.waits.append(seconds)
+            return len(self.waits) > 3
+
+    answers, stop = [False, True, True], Stop()
+    run_daily(lambda: answers.pop(0), stop)
+    assert stop.waits == [300, 3600, 86400, 86400]

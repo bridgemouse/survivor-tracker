@@ -81,7 +81,21 @@ def add_in_progress_season(conn, out):
     for name, episode, key, merged in (("Gia Hart", 3, "m", 0), ("Kit Lowe", 3, "t", 0)) + merge:
         conn.execute("INSERT INTO tribe_events (appearance_id, episode, tribe_key, merged) VALUES (?, ?, ?, ?)",
                      (ids[name], episode, key, merged))
-    conn.execute("INSERT INTO episode_data_status VALUES (4, 'ready')")
+    for episode, prize, key in ((1, "reward", "m"), (1, "immunity", "m"), (2, "reward", "t"), (2, "immunity", "s"),
+                                (3, "immunity", "t")):
+        conn.execute("INSERT INTO challenge_wins (season_number, episode, prize, tribe_key) VALUES (4, ?, ?, ?)",
+                     (episode, prize, key))
+    for episode, prize, name in ((4, "immunity", "Gia Hart"), (4, "reward", "Hal Iver"), (4, "reward", "Kit Lowe")):
+        conn.execute("INSERT INTO challenge_wins (season_number, episode, prize, appearance_id) VALUES (4, ?, ?, ?)",
+                     (episode, prize, ids[name]))
+    # (episode, player, immunity, reward, votes against, right, counted)
+    for episode, name, *counts in (
+            (1, "Gia Hart", 0, 0, 0, 1, 1), (1, "Hal Iver", 0, 0, 0, 0, 1),
+            (2, "Gia Hart", 0, 0, 0, 1, 1), (2, "Hal Iver", 0, 0, 0, 1, 1), (2, "Ola Pym", 0, 0, 2, 0, 0),
+            (3, "Gia Hart", 0, 0, 0, 1, 1), (3, "Hal Iver", 0, 0, 0, 0, 1), (3, "Pru Quill", 0, 0, 2, 0, 0),
+            (4, "Gia Hart", 1, 0, 0, 0, 0), (4, "Hal Iver", 0, 1, 0, 0, 0), (4, "Kit Lowe", 0, 1, 1, 0, 0)):
+        conn.execute("INSERT INTO player_tallies VALUES (4, ?, ?, ?, ?, ?, ?, ?)", (episode, ids[name], *counts))
+    conn.execute("INSERT INTO episode_data_status (season_number, state, tallied) VALUES (4, 'ready', 1)")
     db.set_status(conn, 4, "in_progress")
     conn.commit()
 

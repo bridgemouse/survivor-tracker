@@ -37,7 +37,7 @@ def make_season(conn, number=1, status="in_progress", data="ready", events=True)
             conn.execute("INSERT INTO tribe_events (appearance_id, episode, tribe_key) VALUES (?, ?, ?)",
                          (ids[name], episode, key))
     if data:
-        conn.execute("INSERT INTO episode_data_status VALUES (?, ?)", (number, data))
+        conn.execute("INSERT INTO episode_data_status (season_number, state) VALUES (?, ?)", (number, data))
     db.set_status(conn, number, status)
     conn.commit()
     return ids

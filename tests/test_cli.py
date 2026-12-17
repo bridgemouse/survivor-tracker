@@ -76,3 +76,18 @@ def test_set_status_invalid_list_errors_without_partial_changes(tmp_path, monkey
     err = capsys.readouterr().err
     assert "invalid season list" in err and "Traceback" not in err
     assert _statuses(tmp_path) == {1: "unwatched", 2: "unwatched", 3: "unwatched"}
+
+
+def test_serve_starts_the_daily_check(tmp_path, monkeypatch):
+    import argparse
+    import threading
+    started = threading.Event()
+    monkeypatch.setattr(cli, "settings", lambda: {"db_path": tmp_path / "t.db", "images_dir": tmp_path / "images",
+                                                  "frontend_dir": None, "meta_path": "seasons_meta.yaml"})
+    import uvicorn
+    from survivor_tracker import faces
+    monkeypatch.setattr(faces, "ensure_face_crops", lambda images: None)  # cmd_serve imports these when it runs
+    monkeypatch.setattr(uvicorn, "run", lambda app, **options: started.wait(2))
+    monkeypatch.setattr(cli, "run_daily", lambda check, stop: started.set() if callable(check) else None)
+    cli.cmd_serve(argparse.Namespace(host="127.0.0.1", port=0))
+    assert started.is_set()

@@ -20,7 +20,7 @@ def client(tmp_path):
 
 
 def test_the_story_is_empty_at_the_start(client):
-    assert client.get("/api/seasons/1/story").json() == {"episode": 1, "data": "ready", "entries": []}
+    assert client.get("/api/seasons/1/story").json() == {"episode": 1, "data": "ready", "waiting": None, "entries": []}
 
 
 def test_finishing_episodes_adds_entries(client):

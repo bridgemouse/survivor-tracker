@@ -262,3 +262,166 @@ def test_importing_twice_gives_the_same_how_and_merged_values(seeded):
     episodes.import_season(conn, 1, data)
     assert snapshot() == first
     assert any(row[3] == "voted" for row in first[0])
+
+
+def win(cid, episode, tribe="", status="Original", **flags):
+    row = {"castaway_id": cid, "episode": episode, "tribe": tribe, "tribe_status": status, "season": 1, "version": "US"}
+    for name in ("tribal_immunity", "tribal_reward", "team_immunity", "team_reward",
+                 "individual_immunity", "individual_reward"):
+        row[f"won_{name}"] = int(flags.get(name, 0))
+    return row
+
+
+def wins(conn):
+    return [tuple(r) for r in conn.execute(
+        "SELECT episode, prize, tribe_key, appearance_id FROM challenge_wins ORDER BY 1, 2, 3, 4")]
+
+
+def test_the_challenge_file_is_downloaded_with_the_others():
+    assert "challenge_results" in episodes.FILES
+
+
+def test_a_tribal_win_is_stored_once_for_the_tribe(seeded):
+    conn, _ = seeded
+    data = {**DATA, "challenge_results": [
+        win("C1", 1, "Tala", tribal_immunity=1, tribal_reward=1), win("C2", 1, "Moku"),
+        win("C3", 2, "Moku", tribal_immunity=1), win("C4", 2, "Moku", tribal_immunity=1),
+    ]}
+    episodes.import_season(conn, 1, data)
+    assert wins(conn) == [(1, "immunity", "a", None), (1, "reward", "a", None), (2, "immunity", "b", None)]
+
+
+def test_individual_and_team_wins_are_stored_per_player(seeded):
+    conn, ids = seeded
+    data = {**DATA, "challenge_results": [
+        win("C1", 3, "Rakau", "Merged", individual_immunity=1),
+        win("C2", 3, "Rakau", "Merged", team_reward=1), win("C3", 3, "Rakau", "Merged", team_reward=1),
+    ]}
+    episodes.import_season(conn, 1, data)
+    assert wins(conn) == sorted([
+        (3, "immunity", None, ids["Ann Alpha"]), (3, "reward", None, ids["Ben Beta"]),
+        (3, "reward", None, ids["Cy Gamma"]),
+    ], key=lambda r: (r[0], r[1], r[3]))
+
+
+def test_duels_off_the_tribes_are_not_wins(seeded):
+    conn, _ = seeded
+    data = {**DATA, "challenge_results": [
+        win("C3", 3, "Moku", "Redemption Island", individual_immunity=1),
+        win("C4", 3, "Moku", "Edge of Extinction", tribal_reward=1),
+    ]}
+    episodes.import_season(conn, 1, data)
+    assert wins(conn) == []
+
+
+def test_importing_wins_twice_gives_the_same_rows(seeded):
+    conn, _ = seeded
+    data = {**DATA, "challenge_results": [win("C1", 1, "Tala", tribal_immunity=1),
+                                          win("C1", 2, "Tala", individual_reward=1)]}
+    episodes.import_season(conn, 1, data)
+    first = wins(conn)
+    episodes.import_season(conn, 1, data)
+    assert wins(conn) == first and len(first) == 2
+
+
+def ballot(cid, target, gone, episode=1):
+    return {"castaway_id": cid, "vote_id": target, "voted_out_id": gone, "episode": episode, "sog_id": 1,
+            "tribe": "Tala", "vote_order": 1, "season": 1, "version": "US"}
+
+
+def tally_rows(conn):
+    return [tuple(r) for r in conn.execute(
+        "SELECT episode, appearance_id, immunity_wins, reward_wins, votes_against, right_votes, counted_votes "
+        "FROM player_tallies ORDER BY 1, 2")]
+
+
+def test_the_vote_file_is_downloaded_too():
+    assert "vote_history" in episodes.FILES
+
+
+def test_tallies_are_stored_against_the_matched_players(seeded):
+    conn, ids = seeded
+    data = {**DATA,
+            "challenge_results": [win("C1", 2, "Tala", "Merged", individual_immunity=1)],
+            "vote_history": [ballot("C1", "C2", "C2", 2), ballot("C3", "C2", "C2", 2), ballot("ZZ", "C1", "C2", 2)]}
+    episodes.import_season(conn, 1, data)
+    assert tally_rows(conn) == [
+        (2, ids["Ann Alpha"], 1, 0, 1, 1, 1),
+        (2, ids["Ben Beta"], 0, 0, 2, 0, 0),
+        (2, ids["Cy Gamma"], 0, 0, 0, 1, 1),
+    ]
+    episodes.import_season(conn, 1, data)
+    assert len(tally_rows(conn)) == 3
+
+
+def test_an_import_records_that_it_tallied_even_with_nothing_to_count(seeded):
+    conn, _ = seeded
+    flag = lambda: conn.execute("SELECT tallied FROM episode_data_status WHERE season_number = 1").fetchone()["tallied"]
+    episodes.import_season(conn, 1, DATA)  # no vote file in this data
+    assert flag() == 0
+    episodes.import_season(conn, 1, {**DATA, "vote_history": []})
+    assert flag() == 1
+
+
+def complete_flag(conn):
+    return conn.execute("SELECT complete FROM episode_data_status WHERE season_number = 1").fetchone()["complete"]
+
+
+def test_a_season_is_complete_only_once_the_data_names_a_winner(seeded):
+    conn, _ = seeded
+    episodes.import_season(conn, 1, DATA)
+    assert complete_flag(conn) == 0
+    won = {**DATA, "castaways": [{**DATA["castaways"][0], "result": "Sole Survivor"}, *DATA["castaways"][1:]]}
+    episodes.import_season(conn, 1, won)
+    assert complete_flag(conn) == 1
+
+
+def outs(conn, appearance_id):
+    return [r["episode"] for r in conn.execute(
+        "SELECT episode FROM roster_events WHERE appearance_id = ? AND kind = 'out' ORDER BY episode",
+        (appearance_id,))]
+
+
+def test_the_latest_exit_is_taken_from_the_castaways_file_when_the_data_stops_there(seeded):
+    conn, ids = seeded
+    # Ben's exit is in the newest episode (4); there are no rows for episode 5 yet.
+    castaways = [cast("C1", "Ann", "Ann Alpha", 30),
+                 {**cast("C2", "Ben", "Benjamin Beta", 31), "result": "4th voted out", "episode": 4},
+                 {**cast("C3", "Cy", "Cy Gamma", 32), "result": "", "episode": None}, cast("C4", "Dee", "Dee Delta", 33)]
+    boots = [boot(c, e, "In the game") for c in ("C1", "C2", "C3", "C4") for e in (1, 2, 3, 4)]
+    episodes.import_season(conn, 1, {**DATA, "castaways": castaways, "boot_mapping": boots, "tribe_mapping": []})
+    assert outs(conn, ids["Ben Beta"]) == [4]
+    assert outs(conn, ids["Cy Gamma"]) == [] and outs(conn, ids["Ann Alpha"]) == []
+
+
+def test_a_winner_or_runner_up_is_never_marked_out(seeded):
+    conn, ids = seeded
+    castaways = [{**cast("C1", "Ann", "Ann Alpha", 30), "result": "Sole Survivor", "episode": 4},
+                 {**cast("C2", "Ben", "Benjamin Beta", 31), "result": "Runner-up", "episode": 4},
+                 cast("C3", "Cy", "Cy Gamma", 32), cast("C4", "Dee", "Dee Delta", 33)]
+    boots = [boot(c, e, "In the game") for c in ("C1", "C2", "C3", "C4") for e in (1, 2, 3, 4)]
+    episodes.import_season(conn, 1, {**DATA, "castaways": castaways, "boot_mapping": boots, "tribe_mapping": []})
+    assert outs(conn, ids["Ann Alpha"]) == [] and outs(conn, ids["Ben Beta"]) == []
+
+
+def last_episode(conn):
+    return conn.execute("SELECT MAX(number) AS n FROM episodes WHERE season_number = 1").fetchone()["n"]
+
+
+def test_an_open_season_ends_where_its_results_do(seeded):
+    conn, _ = seeded
+    short = [boot(c, e, "In the game") for c in ("C1", "C2", "C3", "C4") for e in (1, 2, 3)]
+    episodes.import_season(conn, 1, {**DATA, "boot_mapping": short, "tribe_mapping": []})  # episode 4 is only listed
+    assert last_episode(conn) == 3
+    full = [boot(c, e, "In the game") for c in ("C1", "C2", "C3", "C4") for e in (1, 2, 3, 4)]
+    results = [win("C1", e, "Tala", tribal_immunity=1) for e in (1, 2)]
+    episodes.import_season(conn, 1, {**DATA, "boot_mapping": full, "tribe_mapping": [], "challenge_results": results})
+    assert last_episode(conn) == 2  # rows for who remains run ahead of the challenge and vote results
+
+
+def test_a_finished_season_keeps_every_listed_episode(seeded):
+    conn, _ = seeded
+    castaways = [{**DATA["castaways"][0], "result": "Sole Survivor"}, *DATA["castaways"][1:]]
+    short = [boot(c, e, "In the game") for c in ("C1", "C2", "C3", "C4") for e in (1, 2, 3)]
+    episodes.import_season(conn, 1, {**DATA, "castaways": castaways, "boot_mapping": short, "tribe_mapping": []})
+    assert last_episode(conn) == 4

@@ -5,7 +5,7 @@ import threading
 from pathlib import Path
 
 from . import db, scrape
-from .refresh import describe_error
+from .refresh import describe_error, run_daily
 
 
 def settings():
@@ -31,6 +31,7 @@ def cmd_serve(args):
     # Backfill face crops in the background so startup and the health check are not delayed.
     s["images_dir"].mkdir(parents=True, exist_ok=True)
     threading.Thread(target=ensure_face_crops, args=(s["images_dir"],), daemon=True).start()
+    threading.Thread(target=run_daily, args=(app.state.check_current, threading.Event()), daemon=True).start()
     uvicorn.run(app, host=args.host, port=args.port)
 
 
