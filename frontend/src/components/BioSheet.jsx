@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { getBio } from '../api';
 import { ordinal } from '../cast';
 import { SeasonNav } from '../nav';
+import lockScroll from '../scrollLock';
 import { CloseIcon, NextIcon, PrevIcon } from './icons';
 import Lightbox from './Lightbox';
 
@@ -109,11 +110,10 @@ export default function BioSheet({ person, season, returnFocusTo, onClose, onPre
   }, [onClose, onPrev, onNext, zoom]);
 
   useEffect(() => {
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const release = lockScroll();
     sheetRef.current?.focus();
     return () => {
-      document.body.style.overflow = previous;
+      release();
       returnFocusTo?.focus?.({ preventScroll: true });
     };
   }, [returnFocusTo]);

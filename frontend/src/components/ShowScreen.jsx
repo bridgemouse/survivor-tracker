@@ -8,7 +8,7 @@ import ConfirmVotes from './ConfirmVotes';
 import EpisodeBar from './EpisodeBar';
 import ScoreTable from './ScoreTable';
 import StoryList from './StoryList';
-import { CloseIcon } from './icons';
+import { CastIcon, PrevIcon, ScoresIcon, StoryIcon } from './icons';
 
 function Face({ person, out, onSelect }) {
   const label = out
@@ -27,7 +27,18 @@ function Face({ person, out, onSelect }) {
   );
 }
 
-const TABS = [['cast', 'Cast'], ['story', 'Story'], ['scores', 'Scores']];
+const TABS = [['cast', 'Cast', CastIcon], ['story', 'Story', StoryIcon], ['scores', 'Scores', ScoresIcon]];
+const TAB_KEY = 'survivor.tab';
+
+// The tab last used on this device. Storage can be refused (private windows), so it is only a convenience.
+function savedTab() {
+  try {
+    const saved = window.localStorage.getItem(TAB_KEY);
+    return TABS.some(([id]) => id === saved) ? saved : 'cast';
+  } catch {
+    return 'cast';
+  }
+}
 const LOAD_ERROR = {
   cast: 'Could not load who’s who.',
   story: 'Could not load the story.',
@@ -36,10 +47,10 @@ const LOAD_ERROR = {
 
 const NOTICES = {
   missing: 'Episode data isn’t available for this season yet. Open settings and press Refresh data.',
-  incomplete: 'Episode data is only partly available: some players could not be matched. The cast strip still works.',
+  incomplete: 'Episode data is only partly available: some players could not be matched. The cast is still in the season list on the home screen.',
 };
 
-export default function WhosWho({ season, onClose, onChanged }) {
+export default function ShowScreen({ season, onClose, onChanged }) {
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -48,7 +59,11 @@ export default function WhosWho({ season, onClose, onChanged }) {
   const [asking, setAsking] = useState(false);
   const [selected, setSelected] = useState(null);
   const [story, setStory] = useState(null);
-  const [tab, setTab] = useState('cast');
+  const [tab, setShownTab] = useState(savedTab);
+  const setTab = (next) => {
+    setShownTab(next);
+    try { window.localStorage.setItem(TAB_KEY, next); } catch { /* not remembered, nothing more */ }
+  };
   const [board, setBoard] = useState(null);
 
   const close = useCallback(() => { if (!selected && !asking) onClose(); }, [selected, asking, onClose]);
@@ -132,108 +147,106 @@ export default function WhosWho({ season, onClose, onChanged }) {
   };
 
   return (
-    // Taps inside the bio sheet and the votes prompt bubble up here through their portals, so only react to the backdrop itself.
-    <div className="panel-backdrop" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="panel who" role="dialog" aria-modal="true" aria-label={`Who’s who, ${season.title}`} tabIndex={-1} ref={ref} onClick={(e) => e.stopPropagation()}>
-        <div className="panel-head">
-          <h2>{season.title}</h2>
-          <button className="icon-btn" aria-label="Close who’s who" onClick={onClose}><CloseIcon /></button>
-        </div>
-        {data && <EpisodeBar episode={data.episode} through={through} busy={busy || failed} onGo={go} />}
-        {missing && <p className="who-waiting">{missing} results aren’t in yet. Showing through episode {through}.</p>}
-        {data && (
-          <div className="who-tabs" role="tablist" aria-label="Who’s who view" onKeyDown={onTabKey}>
-            {TABS.map(([id, label]) => (
-              <button
-                key={id}
-                id={`who-tab-${id}`}
-                role="tab"
-                aria-selected={tab === id}
-                tabIndex={tab === id ? 0 : -1}
-                className="who-tab"
-                onClick={() => setTab(id)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
-        {ready && (
-          <p className="visually-hidden" role="status">
-            {tab === 'cast' && `Showing episode ${data.episode}. ${data.tribes.reduce((n, t) => n + t.members.length, 0)} players left, ${data.out.length} out.`}
-            {tab === 'story' && `Showing episode ${data.episode}. ${storyCount} ${storyCount === 1 ? 'episode' : 'episodes'} in the story.`}
-            {tab === 'scores' && `Showing episode ${data.episode}. Scores for ${board?.players?.length ?? 0} players.`}
-            {missing && ` ${missing} results aren’t in yet.`}
+    <div className="show" role="dialog" aria-modal="true" aria-label={season.title} tabIndex={-1} ref={ref}>
+      <header className="show-head">
+        <button className="icon-btn" aria-label="Back to home" onClick={onClose}><PrevIcon /></button>
+        <h2>{season.title}</h2>
+      </header>
+      {data && <EpisodeBar episode={data.episode} through={through} busy={busy || failed} onGo={go} />}
+      {missing && <p className="who-waiting">{missing} results aren’t in yet. Showing through episode {through}.</p>}
+      {ready && (
+        <p className="visually-hidden" role="status">
+          {tab === 'cast' && `Showing episode ${data.episode}. ${data.tribes.reduce((n, t) => n + t.members.length, 0)} players left, ${data.out.length} out.`}
+          {tab === 'story' && `Showing episode ${data.episode}. ${storyCount} ${storyCount === 1 ? 'episode' : 'episodes'} in the story.`}
+          {tab === 'scores' && `Showing episode ${data.episode}. Scores for ${board?.players?.length ?? 0} players.`}
+          {missing && ` ${missing} results aren’t in yet.`}
+        </p>
+      )}
+      <div
+        className="panel-body who-scroll show-body"
+        {...(data ? { role: 'tabpanel', id: 'who-panel', 'aria-labelledby': `who-tab-${tab}` } : {})}
+      >
+        {!data && !failed && <p className="muted">Loading…</p>}
+        {failed && (
+          <p className="error">
+            {LOAD_ERROR[tab]}{' '}
+            <button className="chip" onClick={first}>Try again</button>
           </p>
         )}
-        <div
-          className="panel-body who-scroll"
-          {...(data ? { role: 'tabpanel', id: 'who-panel', 'aria-labelledby': `who-tab-${tab}` } : {})}
-        >
-          {!data && !failed && <p className="muted">Loading…</p>}
-          {failed && (
-            <p className="error">
-              {LOAD_ERROR[tab]}{' '}
-              <button className="chip" onClick={first}>Try again</button>
-            </p>
-          )}
-          {data && !ready && <p className="muted">{NOTICES[data.data]}</p>}
-          {ready && tab === 'cast' && (
-            <div className="who-body">
-              {data.tribes.map((t) => (
-                <section key={t.name ?? 'none'} className="who-tribe">
-                  <h3>
-                    {t.color && <i aria-hidden="true" style={{ background: t.color }} />}
-                    {t.name ?? 'Castaways'}
-                    <span>{t.members.length} left</span>
-                  </h3>
-                  <ul className="who-faces">
-                    {t.members.map((p) => <Face key={p.person_key} person={p} onSelect={choose} />)}
-                  </ul>
-                </section>
-              ))}
-              {data.out.length > 0 && (
-                <section className="who-tribe">
-                  <h3>Out of the game</h3>
-                  <ul className="who-faces">
-                    {data.out.map((p) => <Face key={p.person_key} person={p} out onSelect={choose} />)}
-                  </ul>
-                </section>
-              )}
-            </div>
-          )}
-          {ready && tab === 'story' && (
-            <StoryList
-              entries={story?.entries ?? []}
-              episode={through != null ? through + 1 : data.episode}
-              onSelect={(person, trigger) => choose(person, trigger, 'story')}
-            />
-          )}
-          {ready && tab === 'scores' && (
-            <ScoreTable
-              players={board?.players ?? []}
-              episode={data.episode}
-              tallied={Boolean(board?.tallied)}
-              onSelect={(person, trigger) => choose(person, trigger, 'scores')}
-            />
-          )}
-        </div>
-        <div className="panel-foot who-foot">
-          {problem && <p className="error" role="alert">{problem}</p>}
-          {complete ? (
-            <>
-              <p>That was the last episode.</p>
-              <button className="finish" onClick={() => setAsking(true)}>Mark season watched</button>
-            </>
-          ) : (
-            <button className="finish" disabled={!ready || busy || failed} onClick={() => go(data.episode + 1)}>
-              Finished episode {data?.episode ?? ''}
-            </button>
-          )}
-        </div>
+        {data && !ready && <p className="muted">{NOTICES[data.data]}</p>}
+        {ready && tab === 'cast' && (
+          <div className="who-body">
+            {data.tribes.map((t) => (
+              <section key={t.name ?? 'none'} className="who-tribe">
+                <h3>
+                  {t.color && <i aria-hidden="true" style={{ background: t.color }} />}
+                  {t.name ?? 'Castaways'}
+                  <span>{t.members.length} left</span>
+                </h3>
+                <ul className="who-faces">
+                  {t.members.map((p) => <Face key={p.person_key} person={p} onSelect={choose} />)}
+                </ul>
+              </section>
+            ))}
+            {data.out.length > 0 && (
+              <section className="who-tribe">
+                <h3>Out of the game</h3>
+                <ul className="who-faces">
+                  {data.out.map((p) => <Face key={p.person_key} person={p} out onSelect={choose} />)}
+                </ul>
+              </section>
+            )}
+          </div>
+        )}
+        {ready && tab === 'story' && (
+          <StoryList
+            entries={story?.entries ?? []}
+            episode={through != null ? through + 1 : data.episode}
+            onSelect={(person, trigger) => choose(person, trigger, 'story')}
+          />
+        )}
+        {ready && tab === 'scores' && (
+          <ScoreTable
+            players={board?.players ?? []}
+            episode={data.episode}
+            tallied={Boolean(board?.tallied)}
+            onSelect={(person, trigger) => choose(person, trigger, 'scores')}
+          />
+        )}
       </div>
+      <div className="panel-foot who-foot">
+        {problem && <p className="error" role="alert">{problem}</p>}
+        {complete ? (
+          <>
+            <p>That was the last episode.</p>
+            <button className="finish" onClick={() => setAsking(true)}>Mark season watched</button>
+          </>
+        ) : (
+          <button className="finish" disabled={!ready || busy || failed} onClick={() => go(data.episode + 1)}>
+            Finished episode {data?.episode ?? ''}
+          </button>
+        )}
+      </div>
+      {data && (
+        <div className="show-tabs" role="tablist" aria-label={`${season.title} view`} onKeyDown={onTabKey}>
+          {TABS.map(([id, label, Icon]) => (
+            <button
+              key={id}
+              id={`who-tab-${id}`}
+              role="tab"
+              aria-selected={tab === id}
+              tabIndex={tab === id ? 0 : -1}
+              className="show-tab"
+              onClick={() => setTab(id)}
+            >
+              <Icon />
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {asking && <ConfirmVotes onCancel={() => setAsking(false)} onConfirm={markWatched} />}
-      {/* Rendered on <body> so styles from the dialog cannot reach the sheet. */}
+      {/* Rendered on <body> so styles from this screen cannot reach the sheet. */}
       {sheetPerson && createPortal(
         <BioSheet
           person={sheetPerson}

@@ -1,11 +1,14 @@
 import { test, expect } from '@playwright/test';
 
-test('who’s who: finish episodes, step back, skip ahead, finish the season', async ({ page }) => {
+// Other specs may leave a second season in progress, so the card is picked by name.
+async function openShow(page) {
   await page.goto('/');
-  // Other specs may leave a second season in progress; pick ours.
-  await page.getByRole('region', { name: 'Now watching' }).getByRole('button', { name: 'Coral Reach' }).click();
-  await page.getByRole('button', { name: 'Who’s who' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Who’s who, Coral Reach' });
+  await page.locator('.show-card', { hasText: 'Coral Reach' }).getByRole('link').click();
+  return page.getByRole('dialog', { name: 'Coral Reach', exact: true });
+}
+
+test('who’s who: finish episodes, step back, skip ahead, finish the season', async ({ page }) => {
+  const dialog = await openShow(page);
 
   // Episode 1: everyone is in, nobody is out
   await expect(dialog.getByText('Episode 1', { exact: true })).toBeVisible();
@@ -39,6 +42,8 @@ test('who’s who: finish episodes, step back, skip ahead, finish the season', a
   await dialog.getByRole('button', { name: 'Gia Hart, Moku' }).click();
   const sheet = page.getByRole('dialog', { name: /bio$/ });
   await expect(sheet).toBeVisible();
+  // Styles from the screen behind must not reach the sheet
+  await expect(sheet.getByRole('heading', { level: 2 })).toHaveCSS('color', 'rgb(43, 31, 18)');
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
   await expect(dialog).toBeVisible();
@@ -53,10 +58,7 @@ test('who’s who: finish episodes, step back, skip ahead, finish the season', a
 test('who’s who: the story tab lists what happened in the finished episodes', async ({ page }) => {
   // Start from a known place whatever ran before: the end of episode 4.
   await page.request.put('/api/seasons/4/episode', { data: { episode: 5, confirm: true } });
-  await page.goto('/');
-  await page.getByRole('region', { name: 'Now watching' }).getByRole('button', { name: 'Coral Reach' }).click();
-  await page.getByRole('button', { name: 'Who’s who' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Who’s who, Coral Reach' });
+  const dialog = await openShow(page);
   await dialog.getByRole('tab', { name: 'Story' }).click();
 
   await expect(dialog.getByRole('heading', { name: 'Episode 4' })).toBeVisible();
@@ -89,10 +91,7 @@ test('who’s who: the story tab lists what happened in the finished episodes', 
 test('who’s who: the scores tab counts the finished episodes only', async ({ page }) => {
   await page.request.put('/api/seasons/4/episode', { data: { episode: 5, confirm: true } });
   await page.setViewportSize({ width: 360, height: 740 });
-  await page.goto('/');
-  await page.getByRole('region', { name: 'Now watching' }).getByRole('button', { name: 'Coral Reach' }).click();
-  await page.getByRole('button', { name: 'Who’s who' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Who’s who, Coral Reach' });
+  const dialog = await openShow(page);
   await dialog.getByRole('tab', { name: 'Scores' }).click();
   const cells = (name) => dialog.getByRole('row', { name: new RegExp(`^${name}`) }).getByRole('cell');
 
@@ -119,6 +118,46 @@ test('who’s who: the scores tab counts the finished episodes only', async ({ p
 
   await dialog.getByRole('button', { name: 'Previous episode' }).click();
   await expect(cells('Gia Hart')).toHaveText(['0', '0', '0', '3/3']);
+});
+
+test('the show screen: full screen, back, reload and the remembered tab', async ({ page }) => {
+  await page.request.put('/api/seasons/4/episode', { data: { episode: 5, confirm: true } });
+  let dialog = await openShow(page);
+  await expect(page).toHaveURL(/#watch\/4$/);
+  await expect(page).toHaveTitle('Coral Reach | Survivor Tracker');
+
+  // It fills the phone, with the tabs along the bottom
+  const screenBox = await dialog.boundingBox();
+  const tabs = await dialog.getByRole('tablist').boundingBox();
+  const viewport = page.viewportSize();
+  expect(Math.round(screenBox.width)).toBe(viewport.width);
+  expect(Math.round(tabs.y + tabs.height)).toBe(viewport.height);
+
+  await dialog.getByRole('tab', { name: 'Scores' }).click();
+  await page.reload();
+  await expect(dialog.getByRole('table')).toBeVisible();
+
+  // The phone's back button returns home
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).not.toHaveURL(/#watch/);
+
+  // The tab used last is where it opens next time
+  dialog = await openShow(page);
+  await expect(dialog.getByRole('tab', { name: 'Scores' })).toHaveAttribute('aria-selected', 'true');
+  await dialog.getByRole('button', { name: 'Back to home' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).not.toHaveURL(/#watch/);
+});
+
+test('the whole home card opens the show, down to its bottom edge', async ({ page }) => {
+  await page.goto('/');
+  const card = page.locator('.show-card', { hasText: 'Coral Reach' });
+  await expect(card.getByRole('img', { name: /^Left by tribe/ })).toBeVisible();
+  const box = await card.boundingBox();
+  // On the tribe strip, which must not take taps from the card's link
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 2);
+  await expect(page).toHaveURL(/#watch\/4$/);
 });
 
 test('who’s who is refused for a season that is not in progress', async ({ request }) => {

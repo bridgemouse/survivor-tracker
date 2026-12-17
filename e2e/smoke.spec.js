@@ -66,12 +66,15 @@ test('cards, cast strip, bio sheet with spoiler gating, status, locked season, s
   await page.mouse.click(10, 10); // backdrop
   await expect(sheet).toHaveCount(0);
 
-  // A bio opened from "Now watching" looks the same as one opened from a season card
+  // A season being watched gets a card on the home screen; its show opens from there
   await page.getByRole('group', { name: 'Watch status' }).getByRole('button', { name: 'Watching' }).click();
-  await page.getByRole('region', { name: 'Now watching' }).getByRole('button', { name: 'Eli Eps' }).click();
-  await expect(sheet.getByRole('heading', { name: 'Eli Eps' })).toHaveCSS('color', 'rgb(43, 31, 18)');
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(sheet).toHaveCount(0);
+  const card = page.getByRole('region', { name: 'Now watching' }).locator('.show-card', { hasText: 'Outback' });
+  await expect(card).toContainText('Episode data isn’t available yet');
+  await card.getByRole('link', { name: 'Open' }).click();
+  const outback = page.getByRole('dialog', { name: 'Outback', exact: true });
+  await expect(outback).toBeVisible();
+  await page.goBack();
+  await expect(outback).toHaveCount(0);
 
   // Filters panel: the road to the winners season keeps only the season its player won
   await page.getByRole('button', { name: 'Filters' }).click();

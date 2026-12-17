@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import lockScroll from './scrollLock';
 
 /** Escape to close, no page scrolling behind, focus moved in and handed back. */
 export default function useDialog(onClose) {
@@ -11,11 +12,10 @@ export default function useDialog(onClose) {
   }, [onClose]);
 
   useEffect(() => {
-    const previous = document.body.style.overflow;
     const opener = document.activeElement;
-    document.body.style.overflow = 'hidden';
+    const release = lockScroll();
     ref.current?.focus();
-    return () => { document.body.style.overflow = previous; opener?.focus?.({ preventScroll: true }); };
+    return () => { release(); opener?.focus?.({ preventScroll: true }); };
   }, []);
 
   return ref;

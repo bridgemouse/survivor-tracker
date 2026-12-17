@@ -175,3 +175,15 @@ def test_set_episode_refuses_without_episode_data(conn):
 
 def test_set_episode_unknown_season_is_none(conn):
     assert spoiler.set_episode(conn, 9, 2) is None
+
+
+@pytest.mark.parametrize("read", ["whos_who", "story", "scores"])
+def test_a_locked_season_is_refused_even_while_being_watched(conn, read):
+    make_season(conn)
+    conn.execute("UPDATE seasons SET cast_reveals_winners = 1 WHERE number = 1")
+    conn.commit()
+    with pytest.raises(spoiler.EpisodeError) as refused:
+        getattr(spoiler, read)(conn, 1)
+    assert refused.value.code == "locked"
+    with pytest.raises(spoiler.EpisodeError):
+        spoiler.set_episode(conn, 1, 2)

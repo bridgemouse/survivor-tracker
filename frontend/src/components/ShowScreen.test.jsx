@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
-import WhosWho from './WhosWho';
+import ShowScreen from './ShowScreen';
 import * as api from '../api';
 
 vi.mock('../api');
@@ -42,10 +42,10 @@ beforeEach(() => {
   api.setEpisode.mockResolvedValue({ episode: 6, season_complete: false });
   api.getBio.mockResolvedValue({ facts, bio: { available: true, more_hidden: false, sections: [] } });
 });
-afterEach(() => vi.resetAllMocks());
+afterEach(() => { vi.resetAllMocks(); localStorage.clear(); });
 
 async function open(props = {}) {
-  render(<WhosWho season={season} onClose={() => {}} onChanged={() => {}} {...props} />);
+  render(<ShowScreen season={season} onClose={() => {}} onChanged={() => {}} {...props} />);
   await screen.findByText('Ann');
 }
 
@@ -140,20 +140,21 @@ test('Escape on the votes prompt cancels only the prompt', async () => {
 
 test('missing episode data shows a notice and disables the button', async () => {
   api.getWhosWho.mockResolvedValue({ episode: 1, data: 'missing', tribes: [], out: [] });
-  render(<WhosWho season={season} onClose={() => {}} onChanged={() => {}} />);
+  render(<ShowScreen season={season} onClose={() => {}} onChanged={() => {}} />);
   expect(await screen.findByText(/Episode data isn.t available for this season yet/)).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Finished episode 1' })).toBeDisabled();
 });
 
 test('incomplete episode data says so', async () => {
   api.getWhosWho.mockResolvedValue({ episode: 1, data: 'incomplete', tribes: [], out: [] });
-  render(<WhosWho season={season} onClose={() => {}} onChanged={() => {}} />);
+  render(<ShowScreen season={season} onClose={() => {}} onChanged={() => {}} />);
   expect(await screen.findByText(/some players could not be matched/i)).toBeInTheDocument();
+  expect(screen.getByText(/season list on the home screen/)).toBeInTheDocument();
 });
 
 test('a load failure offers a retry', async () => {
   api.getWhosWho.mockRejectedValueOnce(new Error('500'));
-  render(<WhosWho season={season} onClose={() => {}} onChanged={() => {}} />);
+  render(<ShowScreen season={season} onClose={() => {}} onChanged={() => {}} />);
   expect(await screen.findByText(/Could not load/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
   expect(await screen.findByText('Ann')).toBeInTheDocument();
@@ -210,12 +211,6 @@ test('tapping outside the votes prompt cancels only the prompt', async () => {
   expect(onClose).not.toHaveBeenCalled();
 });
 
-test('tapping the dimmed area behind the dialog closes it', async () => {
-  const onClose = vi.fn();
-  await open({ onClose });
-  await userEvent.click(document.querySelector('.panel-backdrop'));
-  expect(onClose).toHaveBeenCalled();
-});
 
 test('announces the roster politely when the episode changes', async () => {
   await open();
@@ -312,7 +307,7 @@ test('the live region describes the story on the Story tab', async () => {
 test('missing episode data shows the same notice on the Story tab', async () => {
   api.getWhosWho.mockResolvedValue({ episode: 1, data: 'missing', tribes: [], out: [] });
   api.getStory.mockResolvedValue({ episode: 1, data: 'missing', entries: [] });
-  render(<WhosWho season={season} onClose={() => {}} onChanged={() => {}} />);
+  render(<ShowScreen season={season} onClose={() => {}} onChanged={() => {}} />);
   await userEvent.click(await screen.findByRole('tab', { name: 'Story' }));
   expect(screen.getByText(/Episode data isn.t available for this season yet/)).toBeInTheDocument();
 });
@@ -438,4 +433,40 @@ test('the live region also says which results are missing', async () => {
   api.getScores.mockResolvedValue(scores(6));
   await open();
   expect(screen.getByRole('status')).toHaveTextContent('Episode 5 results aren’t in yet.');
+});
+
+test('it is a full screen named after the show, with a way back', async () => {
+  const onClose = vi.fn();
+  await open({ onClose });
+  expect(screen.getByRole('dialog', { name: 'Coral Reach' })).toHaveClass('show');
+  await userEvent.click(screen.getByRole('button', { name: 'Back to home' }));
+  expect(onClose).toHaveBeenCalled();
+});
+
+test('the tabs sit at the bottom, under the Finished button', async () => {
+  await open();
+  const tabs = screen.getByRole('tablist');
+  const finished = screen.getByRole('button', { name: 'Finished episode 5' });
+  expect(finished.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  for (const tab of screen.getAllByRole('tab')) expect(tab.querySelector('svg')).not.toBeNull();
+});
+
+test('the last tab used is where it opens next time', async () => {
+  const first = render(<ShowScreen season={season} onClose={() => {}} onChanged={() => {}} />);
+  await screen.findByText('Ann');
+  await userEvent.click(screen.getByRole('tab', { name: 'Scores' }));
+  first.unmount();
+  render(<ShowScreen season={season} onClose={() => {}} onChanged={() => {}} />);
+  expect(await screen.findByRole('table')).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'Scores' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('a browser that refuses to store anything still works', async () => {
+  const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
+  const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('denied'); });
+  await open();
+  await userEvent.click(screen.getByRole('tab', { name: 'Story' }));
+  expect(screen.getByRole('tab', { name: 'Story' })).toHaveAttribute('aria-selected', 'true');
+  get.mockRestore();
+  set.mockRestore();
 });

@@ -62,3 +62,17 @@ def test_a_season_not_in_progress_is_409(client):
 
 def test_responses_are_not_cached(client):
     assert client.get("/api/seasons/1/whos-who").headers["cache-control"] == "no-store"
+
+
+def test_a_locked_season_is_409(tmp_path):
+    path = tmp_path / "locked.db"
+    conn = db.connect(path)
+    db.init(conn)
+    make_season(conn)
+    conn.execute("UPDATE seasons SET cast_reveals_winners = 1 WHERE number = 1")
+    conn.commit()
+    conn.close()
+    c = TestClient(api.create_app(path, tmp_path / "images", runner=lambda: {}))
+    for what in ("whos-who", "story", "scores"):
+        response = c.get(f"/api/seasons/1/{what}")
+        assert response.status_code == 409 and response.json()["detail"] == "locked", what

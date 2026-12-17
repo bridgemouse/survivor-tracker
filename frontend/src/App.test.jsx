@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import App from './App';
@@ -98,4 +98,132 @@ test('settings explain the two ways to update', async () => {
   render(<App />);
   await userEvent.click(screen.getByRole('button', { name: 'Open settings' }));
   expect(screen.getByText(/Update current season only checks the one that is airing/)).toBeInTheDocument();
+});
+
+const member = (name) => ({ person_key: name, name, image: `/img/${name}.jpg`, other_watched_seasons: [] });
+const roster = {
+  episode: 8, data: 'ready', waiting: null, finished: false,
+  tribes: [{ name: 'Tala', color: '#e07b39', text_color: '#fff', members: [member('Ann Alpha')] }], out: [],
+};
+
+function watching() {
+  api.getSeasons.mockResolvedValue([season(1, 'Borneo', 'unwatched'), season(4, 'Coral Reach', 'in_progress')]);
+  api.getWhosWho.mockResolvedValue(roster);
+  api.getStory.mockResolvedValue({ episode: 8, data: 'ready', entries: [] });
+  api.getScores.mockResolvedValue({ episode: 8, data: 'ready', tallied: true, players: [] });
+}
+
+const show = () => screen.queryByRole('dialog', { name: 'Coral Reach' });
+const openShow = async () => {
+  watching();
+  render(<App />);
+  await userEvent.click(await screen.findByRole('link', { name: 'Episode 8' }));
+  await screen.findByRole('dialog', { name: 'Coral Reach' });
+};
+
+describe('the show screen', () => {
+  afterEach(() => { window.history.replaceState(null, '', '/'); localStorage.clear(); });
+
+  test('opens from its card, with the show in the address and the page title', async () => {
+    await openShow();
+    expect(window.location.hash).toBe('#watch/4');
+    expect(document.title).toBe('Coral Reach | Survivor Tracker');
+  });
+
+  test('the back button returns home and clears the address', async () => {
+    await openShow();
+    await userEvent.click(screen.getByRole('button', { name: 'Back to home' }));
+    await waitFor(() => expect(window.location.hash).toBe(''));
+    expect(show()).not.toBeInTheDocument();
+    expect(document.title).toBe('Survivor Tracker');
+  });
+
+  test('the phone’s back button closes it', async () => {
+    await openShow();
+    act(() => window.history.back());
+    await waitFor(() => expect(show()).not.toBeInTheDocument());
+  });
+
+  test('reloading on a show reopens it, and back still returns home', async () => {
+    watching();
+    window.history.replaceState(null, '', '#watch/4');
+    render(<App />);
+    expect(await screen.findByRole('dialog', { name: 'Coral Reach' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Back to home' }));
+    await waitFor(() => expect(show()).not.toBeInTheDocument());
+    expect(window.location.hash).toBe('');
+  });
+
+  test('an address for a season you are not watching is cleared', async () => {
+    watching();
+    window.history.replaceState(null, '', '#watch/1');
+    render(<App />);
+    await screen.findByRole('link', { name: 'Episode 8' });
+    await waitFor(() => expect(window.location.hash).toBe(''));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  test('the card is read again after the show is closed', async () => {
+    await openShow();
+    api.getWhosWho.mockResolvedValue({ ...roster, episode: 9 });
+    await userEvent.click(screen.getByRole('button', { name: 'Back to home' }));
+    expect(await screen.findByRole('link', { name: 'Episode 9' })).toBeInTheDocument();
+  });
+});
+
+describe('the show screen, review fixes', () => {
+  afterEach(() => { window.history.replaceState(null, '', '/'); localStorage.clear(); document.body.style.overflow = ''; });
+
+  const facts = { age_when_aired: 30, birthdate: null, hometown: null, career: null };
+  const bio = { facts, bio: { available: true, more_hidden: false, sections: [] } };
+  const openBio = async () => {
+    api.getBio.mockResolvedValue(bio);
+    await userEvent.click(await screen.findByRole('button', { name: 'Ann Alpha' }));
+    return screen.findByRole('dialog', { name: /bio$/ });
+  };
+
+  test('pressing back with a bio open leaves the home screen scrollable', async () => {
+    await openShow();
+    await openBio();
+    expect(document.body.style.overflow).toBe('hidden');
+    act(() => window.history.back());
+    await waitFor(() => expect(show()).not.toBeInTheDocument());
+    expect(document.body.style.overflow).toBe('');
+  });
+
+  test('jumping to another season from a bio leaves the show', async () => {
+    api.getSeason.mockResolvedValue({ ...season(1, 'Borneo', 'watched'), cast: [], locked: false });
+    await openShow();
+    api.getSeasons.mockResolvedValue([season(1, 'Borneo', 'watched'), season(4, 'Coral Reach', 'in_progress')]);
+    api.getWhosWho.mockResolvedValue({ ...roster, tribes: [{ ...roster.tribes[0], members: [{ ...member('Ann Alpha'), other_watched_seasons: [1] }] }] });
+    await userEvent.click(screen.getByRole('button', { name: 'Back to home' }));
+    await userEvent.click(await screen.findByRole('link', { name: 'Episode 8' }));
+    const sheet = await openBio();
+    await userEvent.click(within(sheet).getByRole('button', { name: /Season 1|Borneo/ }));
+    await waitFor(() => expect(show()).not.toBeInTheDocument());
+    await waitFor(() => expect(window.location.hash).toBe(''));
+    expect(api.getSeason).toHaveBeenCalledWith(1);  // the other season's card was opened
+  });
+
+  test('a reload does not leave a second home screen in the history', async () => {
+    await openShow();
+    expect(window.history.state).toEqual({ fromHome: true });
+    const back = vi.spyOn(window.history, 'back');
+    cleanup();  // what a reload leaves behind: the address and its history state
+    render(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Back to home' }));
+    expect(back).toHaveBeenCalled();
+    back.mockRestore();
+  });
+
+  test('cards are read again after settings, where the data can be refreshed', async () => {
+    watching();
+    api.getRefreshStatus.mockResolvedValue({ state: 'idle', last_refresh_at: null, current: null });
+    render(<App />);
+    await screen.findByRole('link', { name: 'Episode 8' });
+    api.getWhosWho.mockResolvedValue({ ...roster, episode: 9 });
+    await userEvent.click(screen.getByRole('button', { name: 'Open settings' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Close settings' }));
+    expect(await screen.findByRole('link', { name: 'Episode 9' })).toBeInTheDocument();
+  });
 });

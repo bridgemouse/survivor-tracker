@@ -10,6 +10,8 @@ import SearchBox from './components/SearchBox';
 import SeasonCard from './components/SeasonCard';
 import { CloseIcon, GearIcon, SearchIcon } from './components/icons';
 import NowWatching from './components/NowWatching';
+import ShowScreen from './components/ShowScreen';
+import useShowRoute from './useShowRoute';
 import SettingsDrawer from './components/SettingsDrawer';
 import SeasonTrail from './components/SeasonTrail';
 
@@ -25,6 +27,8 @@ export default function App() {
   const [searchClosing, setSearchClosing] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const searchButton = useRef(null);
+  const route = useShowRoute();
+  const [stamp, setStamp] = useState(0); // bumped when a card may be out of date, so it is read again
 
   const load = useCallback(() => {
     getRoads().then(setRoads).catch(() => {});
@@ -36,9 +40,29 @@ export default function App() {
   const searchOpen = searching && !searchClosing;
   useEffect(() => { load(); }, [load]);
 
-  const closeSettings = useCallback(() => { setSettings(false); load(); }, [load]);
+  // New data can change what the Now watching cards say.
+  const reload = useCallback(() => { setStamp((n) => n + 1); return load(); }, [load]);
+  const closeSettings = useCallback(() => { setSettings(false); reload(); }, [reload]);
+
+  const showing = seasons.find((s) => s.number === route.number && s.status === 'in_progress' && !s.locked);
+  const { number: openNumber, close: closeRoute } = route;
+
+  // An address for a season that is not being watched (or is locked) goes back to the home screen.
+  useEffect(() => {
+    if (openNumber != null && seasons.length > 0 && !showing) closeRoute();
+  }, [openNumber, seasons, showing, closeRoute]);
+
+  useEffect(() => {
+    if (openNumber == null) setStamp((n) => n + 1);
+  }, [openNumber]);
+
+  useEffect(() => {
+    document.title = showing ? `${showing.title} | Survivor Tracker` : 'Survivor Tracker';
+  }, [showing]);
 
   function jump(number) {
+    // Jumping from a bio inside a show: leave the show, or the list would move out of sight behind it.
+    if (openNumber != null) closeRoute();
     setFilters(DEFAULT_FILTERS);
     setExpanded(number);
     searchClosed();
@@ -74,7 +98,7 @@ export default function App() {
           <button className="icon-btn" aria-label="Open settings" onClick={() => setSettings(true)}><GearIcon /></button>
         </div>
         <SeasonTrail seasons={seasons} onOpen={() => setBrowsing(true)} />
-        <NowWatching seasons={seasons} onChanged={load} />
+        <NowWatching seasons={seasons} stamp={stamp} onOpen={route.opened} />
       </header>
       <ListControls filters={filters} roads={roads} onChange={setFilters} onOpenFilters={() => setFiltering(true)} />
       {error && <p className="error">Could not load seasons: {error}</p>}
@@ -100,8 +124,12 @@ export default function App() {
       {filtering && (
         <FilterPanel seasons={seasons} roads={roads} filters={filters} matches={visible.length} onChange={setFilters} onClose={closeFilters} />
       )}
+      {showing && (
+        <ShowScreen key={showing.number} season={{ number: showing.number, title: showing.title }}
+          onClose={closeRoute} onChanged={load} />
+      )}
       {browsing && <AllSeasons seasons={seasons} onPick={jump} onClose={closeAll} />}
-      {settings && <SettingsDrawer seasons={seasons} onClose={closeSettings} onDataChanged={load} />}
+      {settings && <SettingsDrawer seasons={seasons} onClose={closeSettings} onDataChanged={reload} />}
     </div>
     </SeasonNav.Provider>
   );

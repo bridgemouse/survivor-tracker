@@ -358,7 +358,7 @@ def roads(conn):
 
 
 class EpisodeError(Exception):
-    """A refused episode request. `code` is not_in_progress, no_episode_data, confirm_required or no_such_episode."""
+    """A refused episode request. `code` is not_in_progress, locked, no_episode_data, confirm_required or no_such_episode."""
 
     def __init__(self, code):
         super().__init__(code)
@@ -371,6 +371,8 @@ def _in_progress(conn, number):
         return None
     if season["status"] != "in_progress":
         raise EpisodeError("not_in_progress")
+    if season["locked"]:  # a cast of past winners gives the winners away until the season is watched
+        raise EpisodeError("locked")
     return season
 
 
