@@ -112,7 +112,7 @@ input::placeholder { color:var(--mist); }
 .badge.winner { background:var(--idol); color:var(--ink); box-shadow:0 0 0 1.5px var(--ink); }
 .sheet-head .sheet-season { margin-top:8px; font:700 1.3rem/1.1 var(--display); }
 .sheet-head .sheet-number { margin-top:1px; font-size:.82rem; }
-.sheet-body { overflow-y:auto; padding:0 18px 24px; -webkit-overflow-scrolling:touch; }
+.sheet-body { overflow-y:auto; overscroll-behavior:contain; padding:0 18px 24px; -webkit-overflow-scrolling:touch; }
 .facts { margin:0 0 14px; border-top:2px solid var(--ink); border-bottom:2px solid var(--ink); }
 .facts > div { display:flex; gap:12px; align-items:baseline; padding:7px 0; border-bottom:1px solid rgba(43,31,18,.22); }
 .facts > div:last-child { border-bottom:0; }
@@ -223,7 +223,8 @@ select { width:100%; background:var(--lagoon); border:1px solid var(--reef-line)
 .reveal-stage { display:flex; align-items:flex-end; gap:8px; }
 .vote { animation:unfold-vote .9s cubic-bezier(.2,.8,.2,1) both; padding:14px 14px 16px; }
 .vote-photo { display:block; width:min(180px, 25vh); height:min(230px, 32vh); margin:0 auto 10px; object-fit:cover; object-position:top; border:5px solid #fbf5e4; }
-.vote-logo { display:block; width:min(170px, 22vh); margin:0 auto 10px; }
+/* Logos vary in shape: a fixed box holds the space before one loads. */
+.vote-logo { display:block; width:min(170px, 22vh); height:auto; aspect-ratio:3/2; object-fit:contain; margin:0 auto 10px; }
 .slot { width:66px; height:50px; flex:none; display:flex; align-items:center; justify-content:center; }
 .card-logo { width:66px; height:43px; object-fit:contain; }
 .champ.revealed { animation:take-the-spot .8s cubic-bezier(.2,.8,.2,1) both; }

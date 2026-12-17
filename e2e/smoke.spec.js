@@ -35,6 +35,7 @@ test('cards, cast strip, bio sheet with spoiler gating, status, locked season, s
   await page.getByRole('button', { name: 'Cy Gamma' }).click();
   const sheet = page.getByRole('dialog', { name: /bio$/ });
   await expect(sheet.getByText('Age at filming')).toBeVisible();
+  await expect(sheet.locator('.sheet-body')).toHaveCSS('overscroll-behavior-y', 'contain');
   await expect(sheet.getByText('May 17, 1990')).toBeVisible();
   await expect(sheet.getByText('Cy Gamma SURVIVOR text.')).toBeVisible();
   await expect(sheet.getByText('Spoiler warning.')).toHaveCount(0);

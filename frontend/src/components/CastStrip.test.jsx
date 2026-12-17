@@ -54,3 +54,10 @@ test('a finish-order cast labels places', () => {
   expect(screen.getByRole('button', { name: 'Ann' })).toHaveAccessibleDescription('Sole Survivor Drake tribe');
   expect(screen.getByRole('button', { name: 'Cy' })).toHaveAccessibleDescription('Drake tribe');
 });
+
+test('headshots declare their size', () => {
+  const { container } = render(<CastStrip cast={cast} onSelect={() => {}} />);
+  const image = container.querySelector('img');
+  expect(image).toHaveAttribute('width', '92');
+  expect(image).toHaveAttribute('height', '112');
+});

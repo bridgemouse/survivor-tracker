@@ -201,7 +201,7 @@ describe('the show screen, review fixes', () => {
     const sheet = await openBio();
     await userEvent.click(within(sheet).getByRole('button', { name: /Season 1|Borneo/ }));
     await waitFor(() => expect(show()).not.toBeInTheDocument());
-    await waitFor(() => expect(window.location.hash).toBe(''));
+    await waitFor(() => expect(window.location.hash).toBe('#season/1'));  // where you landed, not the show
     expect(api.getSeason).toHaveBeenCalledWith(1);  // the other season's card was opened
   });
 
@@ -225,5 +225,71 @@ describe('the show screen, review fixes', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Open settings' }));
     await userEvent.click(screen.getByRole('button', { name: 'Close settings' }));
     expect(await screen.findByRole('link', { name: 'Episode 9' })).toBeInTheDocument();
+  });
+});
+
+describe('the open season card in the address', () => {
+  beforeEach(() => {
+    api.getSeason.mockImplementation(async (n) => ({ ...season(n, n === 1 ? 'Borneo' : 'Season 41', 'unwatched'), cast: [], locked: false }));
+  });
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  const header = (name) => screen.findByRole('button', { name: new RegExp(name) });
+
+  test('opening a card writes it to the address, closing it clears it, with no extra history', async () => {
+    render(<App />);
+    const borneo = await header('Borneo');
+    const entries = window.history.length;
+    await userEvent.click(borneo);
+    expect(window.location.hash).toBe('#season/1');
+    await userEvent.click(borneo);
+    expect(window.location.hash).toBe('');
+    expect(window.history.length).toBe(entries);
+  });
+
+  test('an address with a season opens its card', async () => {
+    window.history.replaceState(null, '', '#season/41');
+    render(<App />);
+    expect(await header('Season 41')).toHaveAttribute('aria-expanded', 'true');
+    expect(window.location.hash).toBe('#season/41');
+  });
+
+  test('the card named by the address is scrolled into view', async () => {
+    const scrolled = vi.fn(function record() { return this.id; });
+    Element.prototype.scrollIntoView = scrolled;
+    try {
+      window.history.replaceState(null, '', '#season/41');
+      render(<App />);
+      await waitFor(() => expect(scrolled).toHaveReturnedWith('season-41'));
+      expect(scrolled).toHaveBeenCalledTimes(1);
+    } finally {
+      delete Element.prototype.scrollIntoView;
+    }
+  });
+
+  test('an address for a season that does not exist is cleared', async () => {
+    window.history.replaceState(null, '', '#season/999');
+    render(<App />);
+    await header('Borneo');
+    await waitFor(() => expect(window.location.hash).toBe(''));
+  });
+
+  test('an address typed into the open app opens that card', async () => {
+    render(<App />);
+    await userEvent.click(await header('Borneo'));
+    act(() => { window.location.hash = '#season/41'; });
+    const typed = await header('Season 41');
+    await waitFor(() => expect(typed).toHaveAttribute('aria-expanded', 'true'));
+    expect(window.location.hash).toBe('#season/41');
+  });
+
+  test('the card is still open, and still in the address, after a show is closed', async () => {
+    watching();
+    render(<App />);
+    await userEvent.click(await header('Borneo'));
+    await userEvent.click(await screen.findByRole('link', { name: 'Episode 8' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Back to home' }));
+    await waitFor(() => expect(window.location.hash).toBe('#season/1'));
+    expect(await header('Borneo')).toHaveAttribute('aria-expanded', 'true');
   });
 });

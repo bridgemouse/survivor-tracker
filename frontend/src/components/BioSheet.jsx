@@ -27,7 +27,7 @@ function AlsoPlayed({ numbers, onPick }) {
           return (
             <li key={n}>
               <button onClick={() => onPick(n)}>
-                <span className="also-logo">{logo && <img src={logo} alt="" />}</span>
+                <span className="also-logo">{logo && <img src={logo} alt="" width="58" height="38" />}</span>
                 <span className="also-name">
                   <span>{title}</span>
                   {title !== label && <small>{label}</small>}
@@ -151,7 +151,7 @@ export default function BioSheet({ person, season, returnFocusTo, onClose, onPre
           <header className="sheet-head">
             {person.image ? (
               <button className="snapshot" aria-label={`View full photo of ${person.name}`} onClick={() => setZoom(true)}>
-                <img src={person.image} alt="" />
+                <img src={person.image} alt="" width="102" height="134" />
               </button>
             ) : <div className="silhouette" />}
             <div>
@@ -191,7 +191,12 @@ export default function BioSheet({ person, season, returnFocusTo, onClose, onPre
                   {revealError && <p className="error">Could not load the full bio. Try again.</p>}
                 </div>
               )}
-              {!bio.available && <p className="muted">Bio unavailable right now.</p>}
+              {!bio.available && (
+                <div>
+                  <p className="muted">Could not load the bio text from the Survivor Wiki.</p>
+                  <button className="chip" onClick={load}>Retry</button>
+                </div>
+              )}
               {bio.sections.length > 0 && (
                 <p className="muted credit">
                   Bio text from the Survivor Wiki, <a href="https://www.fandom.com/licensing" target="_blank" rel="noreferrer">CC BY-SA</a>.

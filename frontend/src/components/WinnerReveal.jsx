@@ -17,8 +17,8 @@ export default function WinnerReveal({ winner, season, onClose }) {
       <div className="reveal-stage">
         <Torch />
         <div className="parchment vote">
-          {season.logo && <img className="vote-logo" src={season.logo} alt="" />}
-          {winner.image && <img className="vote-photo" src={winner.image} alt="" />}
+          {season.logo && <img className="vote-logo" src={season.logo} alt="" width="170" height="113" />}
+          {winner.image && <img className="vote-photo" src={winner.image} alt="" width="180" height="230" />}
           <h2>{winner.name}</h2>
           <p>Sole Survivor of {season.title}</p>
         </div>

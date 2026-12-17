@@ -12,13 +12,17 @@ import { CloseIcon, GearIcon, SearchIcon } from './components/icons';
 import NowWatching from './components/NowWatching';
 import ShowScreen from './components/ShowScreen';
 import useShowRoute from './useShowRoute';
+import useSeasonHash from './useSeasonHash';
+import holdInView from './holdInView';
 import SettingsDrawer from './components/SettingsDrawer';
 import SeasonTrail from './components/SeasonTrail';
 
 export default function App() {
   const [seasons, setSeasons] = useState([]);
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
-  const [expanded, setExpanded] = useState(null);
+  const [expanded, setExpanded] = useSeasonHash();
+  const arrived = useRef(expanded); // the card the address named when the app loaded
+  const top = useRef(null); // what sits above the list and can still grow
   const [error, setError] = useState(null);
   const [settings, setSettings] = useState(false);
   const [roads, setRoads] = useState([]);
@@ -60,6 +64,15 @@ export default function App() {
     document.title = showing ? `${showing.title} | Survivor Tracker` : 'Survivor Tracker';
   }, [showing]);
 
+  // Once the list is in: bring the card named by the address into view, or drop a number that is not a season.
+  useEffect(() => {
+    if (seasons.length === 0) return;
+    const card = arrived.current != null && document.getElementById(`season-${arrived.current}`);
+    if (card) holdInView(card, top.current);
+    arrived.current = null;
+    if (expanded != null && !seasons.some((s) => s.number === expanded)) setExpanded(null);
+  }, [seasons, expanded, setExpanded]);
+
   function jump(number) {
     // Jumping from a bio inside a show: leave the show, or the list would move out of sight behind it.
     if (openNumber != null) closeRoute();
@@ -88,7 +101,7 @@ export default function App() {
   return (
     <SeasonNav.Provider value={{ jump, titleOf, logoOf }}>
     <div className="app">
-      <header>
+      <header ref={top}>
         <div className={searchOpen ? 'masthead searching' : 'masthead'}>
           <h1><img src={title} alt="Survivor Tracker" width="1080" height="122" /></h1>
           {searching && <SearchBox onJump={jump} onClose={closeSearch} closing={searchClosing} onClosed={searchClosed} />}

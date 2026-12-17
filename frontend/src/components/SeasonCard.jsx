@@ -22,9 +22,9 @@ export default function SeasonCard({ season, expanded, onToggle, onStatusChanged
         {/* The logo holds this spot until the season is watched; then the winner takes it. */}
         <span className="slot">
           {season.winner_image ? (
-            <span className={showedLogo.current ? 'champ revealed' : 'champ'}><img src={season.winner_image} alt="" loading="lazy" /></span>
+            <span className={showedLogo.current ? 'champ revealed' : 'champ'}><img src={season.winner_image} alt="" width="50" height="50" loading="lazy" /></span>
           ) : (
-            season.logo && <img className="card-logo" src={season.logo} alt="" loading="lazy" />
+            season.logo && <img className="card-logo" src={season.logo} alt="" width="66" height="43" loading="lazy" />
           )}
         </span>
       </button>

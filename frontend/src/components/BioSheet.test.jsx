@@ -78,11 +78,15 @@ test('an error offers retry', async () => {
   expect(await screen.findByText('Age at filming')).toBeInTheDocument();
 });
 
-test('an unavailable bio still shows the facts', async () => {
-  api.getBio.mockResolvedValue({ facts, bio: { available: false, more_hidden: false, sections: [] }, revealed: false });
+test('an unavailable bio still shows the facts, and offers another try', async () => {
+  api.getBio.mockResolvedValueOnce({ facts, bio: { available: false, more_hidden: false, sections: [] }, revealed: false })
+    .mockResolvedValueOnce(gated);
   open();
   expect(await screen.findByText('Age at filming')).toBeInTheDocument();
-  expect(screen.getByText(/bio unavailable/i)).toBeInTheDocument();
+  expect(screen.getByText('Could not load the bio text from the Survivor Wiki.')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText('Visible profile text.')).toBeInTheDocument();
+  expect(screen.queryByText(/could not load the bio text/i)).not.toBeInTheDocument();
 });
 
 test('missing facts show a dash', async () => {
@@ -181,4 +185,21 @@ test('someone with no other watched season has no Also played list', async () =>
   render(inSeasonList({ ...person, other_watched_seasons: [] }));
   await screen.findByText('Hometown');
   expect(screen.queryByRole('region', { name: 'Also played' })).not.toBeInTheDocument();
+});
+
+const sized = (img, width, height) => {
+  expect(img).toHaveAttribute('width', width);
+  expect(img).toHaveAttribute('height', height);
+};
+
+test('the photo and the other season logos declare their size', async () => {
+  api.getBio.mockResolvedValue(gated);
+  render(
+    <SeasonNav.Provider value={{ jump: () => {}, titleOf: () => 'Gabon', logoOf: () => '/img/logos/31.png' }}>
+      <BioSheet person={person} season={season} returnFocusTo={null} onClose={() => {}} />
+    </SeasonNav.Provider>,
+  );
+  await screen.findByText('Also played');
+  sized(document.querySelector('.snapshot img'), '102', '134');
+  sized(document.querySelector('.also-logo img'), '58', '38');
 });

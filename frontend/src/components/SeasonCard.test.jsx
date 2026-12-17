@@ -37,3 +37,12 @@ test('the line under the title is the year, then where you stand or who won', ()
   rerender(card({ status: 'watched' }));
   expect(sub()).toBe('2009, watched');
 });
+
+test('the logo and the winner face declare their size', () => {
+  const { container, rerender } = render(card());
+  expect(container.querySelector('.card-logo')).toHaveAttribute('width', '66');
+  expect(container.querySelector('.card-logo')).toHaveAttribute('height', '43');
+  rerender(card({ status: 'watched', winner_image: '/img/w.jpg' }));
+  expect(container.querySelector('.champ img')).toHaveAttribute('width', '50');
+  expect(container.querySelector('.champ img')).toHaveAttribute('height', '50');
+});

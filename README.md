@@ -7,7 +7,8 @@ This is an unofficial fan project. It is not affiliated with or endorsed by CBS,
 ## Screenshots
 
 <p>
-  <img src="docs/screenshots/home.png" width="260" alt="Season list with progress torches, the season being watched and winners of finished seasons">
+  <img src="docs/screenshots/home.png" width="260" alt="Season list with progress torches, a card for the season being watched and winners of finished seasons">
+  <img src="docs/screenshots/show.png" width="260" alt="The screen for a season being watched: who is left on each tribe as of an episode, who is out, and tabs for cast, story and scores">
   <img src="docs/screenshots/season.png" width="260" alt="An opened returnee season with its cast in finish order and starting tribe colours">
   <img src="docs/screenshots/bio.png" width="260" alt="A castaway page with facts, other seasons played and a spoiler warning">
 </p>

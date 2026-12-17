@@ -160,6 +160,44 @@ test('the whole home card opens the show, down to its bottom edge', async ({ pag
   await expect(page).toHaveURL(/#watch\/4$/);
 });
 
+test('a season address still lands on its card when a card above it grows late', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 420 });
+  // Some browsers do not hold the view still when content above it grows; switch that off here.
+  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+    document.head.insertAdjacentHTML('beforeend', '<style>*{overflow-anchor:none !important}</style>');
+  }));
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route('**/api/seasons/4/whos-who', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await held;
+    await route.fulfill({ response, json: { ...body, finished: false, waiting: { through: 1 } } });
+  });
+
+  await page.goto('/#season/1');
+  await expect(page.locator('#season-1 .cast-strip')).toBeVisible();
+  const top = async () => Math.round((await page.locator('#season-1').boundingBox()).y);
+  const before = await top();
+  release();
+  await expect(page.locator('.show-note')).toBeVisible();
+  await expect.poll(async () => Math.abs((await top()) - before)).toBeLessThan(3);
+});
+
+test('a season address typed into the open app opens that card, and a show leaves it open', async ({ page }) => {
+  await page.goto('/#season/1');
+  const header = (number) => page.locator(`#season-${number} .card-head`);
+  await expect(header(1)).toHaveAttribute('aria-expanded', 'true');
+  await page.evaluate(() => { window.location.hash = '#season/2'; });
+  await expect(header(2)).toHaveAttribute('aria-expanded', 'true');
+  await expect(page).toHaveURL(/#season\/2$/);
+
+  await page.locator('.show-card', { hasText: 'Coral Reach' }).getByRole('link').click();
+  await page.getByRole('button', { name: 'Back to home' }).click();
+  await expect(page).toHaveURL(/#season\/2$/);
+  await expect(header(2)).toHaveAttribute('aria-expanded', 'true');
+});
+
 test('who’s who is refused for a season that is not in progress', async ({ request }) => {
   const res = await request.get('/api/seasons/1/whos-who');
   expect(res.status()).toBe(409);

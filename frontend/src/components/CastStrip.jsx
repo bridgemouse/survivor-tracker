@@ -15,7 +15,7 @@ function Tile({ person, onSelect }) {
     <li className={person.is_winner ? 'tile winner' : 'tile'}>
       <button className="tile-btn" aria-label={person.name} aria-describedby={described || undefined} onClick={(e) => onSelect(person, e.currentTarget)}>
         <span className="photo">
-          {person.image ? <img src={person.image} alt="" loading="lazy" /> : <span className="silhouette" />}
+          {person.image ? <img src={person.image} alt="" width="92" height="112" loading="lazy" /> : <span className="silhouette" />}
           {tribe && <span className="band" style={{ background: tribe.color }} />}
         </span>
         <span className="name">{person.name}</span>
