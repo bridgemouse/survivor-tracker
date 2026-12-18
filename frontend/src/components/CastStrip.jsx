@@ -26,14 +26,20 @@ function Tile({ person, onSelect }) {
   );
 }
 
-export default function CastStrip({ cast, onSelect }) {
+// `action` is a link or button for the line above the strip: it shares it with the tribe names.
+export default function CastStrip({ cast, onSelect, action = null }) {
   const tribes = tribesIn(cast);
   return (
     <>
-      {tribes.length > 0 && (
-        <ul className="tribe-key" aria-label="Tribes">
-          {tribes.map((t) => <li key={t.name}><i style={{ background: t.color }} />{t.name}</li>)}
-        </ul>
+      {(tribes.length > 0 || action) && (
+        <div className="cast-head">
+          {tribes.length > 0 && (
+            <ul className="tribe-key" aria-label="Tribes">
+              {tribes.map((t) => <li key={t.name}><i style={{ background: t.color }} />{t.name}</li>)}
+            </ul>
+          )}
+          {action}
+        </div>
       )}
       <ul className="cast-strip" aria-label="Cast">
         {cast.map((c) => <Tile key={c.person_key} person={c} onSelect={onSelect} />)}

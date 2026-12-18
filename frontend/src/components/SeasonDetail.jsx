@@ -35,22 +35,16 @@ export default function SeasonDetail({ number, onStatusChanged }) {
 
   if (error) return <p className="muted">Could not load: {error}</p>;
   if (!season) return <p className="muted">Loading…</p>;
+  // The way into a watched season's story and scores rides on the line that names the tribes.
   const review = season.status === 'watched' && !season.locked;
-  const where = [season.location, season.status === 'watched' && 'Cast in finish order'].filter(Boolean).join('. ');
+  const storyLink = review && (
+    <a className="review-link" href={`#watch/${number}`} onClick={opened}>
+      Story and scores <NextIcon />
+    </a>
+  );
   return (
     <div className="detail">
       {season.themes?.includes('returnee') && <span className="badge returnee">Returnee season</span>}
-      {!season.locked && (where || review) && (
-        <div className="detail-head">
-          {where && <p className="muted where">{where}</p>}
-          {/* The way into the season's story and scores sits on the line that names the cast, not on a line of its own. */}
-          {review && (
-            <a className="review-link" href={`#watch/${number}`} onClick={opened}>
-              Story and scores <NextIcon />
-            </a>
-          )}
-        </div>
-      )}
       {season.locked ? (
         <div className="locked-card">
           <Urn />
@@ -58,7 +52,7 @@ export default function SeasonDetail({ number, onStatusChanged }) {
           <p>Cast hidden until watched. This season's cast would reveal winners of other seasons.</p>
         </div>
       ) : (
-        <CastWithSheet season={season} />
+        <CastWithSheet season={season} action={storyLink || null} />
       )}
       <StatusControl number={number} status={season.status} onChanged={changed} />
       {actionError && <p className="error">{actionError}</p>}

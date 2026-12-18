@@ -4,7 +4,7 @@ import { orderCast } from '../cast';
 import BioSheet from './BioSheet';
 import CastStrip from './CastStrip';
 
-export default function CastWithSheet({ season }) {
+export default function CastWithSheet({ season, action = null }) {
   const [selected, setSelected] = useState(null);
   const cast = orderCast(season);
   const index = selected ? cast.findIndex((c) => c.person_key === selected.key) : -1;
@@ -16,7 +16,7 @@ export default function CastWithSheet({ season }) {
 
   return (
     <>
-      <CastStrip cast={cast} onSelect={(person, trigger) => setSelected({ key: person.person_key, trigger })} />
+      <CastStrip cast={cast} action={action} onSelect={(person, trigger) => setSelected({ key: person.person_key, trigger })} />
       {/* Rendered on <body> so styles from the surrounding section cannot reach the sheet. */}
       {index >= 0 && createPortal(
         <BioSheet
