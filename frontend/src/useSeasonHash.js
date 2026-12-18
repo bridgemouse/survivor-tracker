@@ -17,7 +17,7 @@ export default function useSeasonHash() {
   useEffect(() => {
     const write = () => {
       const { hash, pathname, search } = window.location;
-      if (hash.startsWith('#watch/')) return; // a show is open over the list, and its address wins
+      if (hash.startsWith('#watch/') || hash === '#records') return; // a show or the record book is open over the list, and its address wins
       const want = latest.current == null ? '' : `#season/${latest.current}`;
       // The mark tells our own history entries from one the browser just made for a typed address.
       if (hash !== want || !window.history.state?.card) {

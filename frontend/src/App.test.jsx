@@ -14,6 +14,7 @@ beforeEach(() => {
   api.getRoads.mockResolvedValue([]);
   api.search.mockResolvedValue([]);
   api.getOverallScore.mockResolvedValue({ members: [], seasons: [], totals: {}, kinds: {} });
+  api.getRecords.mockResolvedValue({ revealed: false, seasons: 0, total_seasons: 0, records: [] });
 });
 afterEach(() => vi.resetAllMocks());
 

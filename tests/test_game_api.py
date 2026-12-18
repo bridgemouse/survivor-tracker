@@ -178,3 +178,24 @@ def test_a_watched_season_is_read_back_over_http_and_cannot_be_moved(app):
     assert ann.get("/api/seasons/1/whos-who?episode=0").status_code == 422
     moved = ann.put("/api/seasons/1/episode", json={"episode": 2, "confirm": True})
     assert (moved.status_code, moved.json()["detail"]) == (409, "not_in_progress")
+
+
+def test_the_record_book_counts_only_watched_seasons_unless_a_person_turns_spoilers_off(app):
+    ann = signed_in(app, "Ann")
+    ann.put("/api/seasons/1/status", json={"status": "watched"})
+    on = ann.get("/api/records")
+    assert on.status_code == 200 and on.json()["revealed"] is False and on.json()["seasons"] == 1
+    assert {r["tab"] for r in on.json()["records"]} == {"players", "votes"}
+    assert on.headers["cache-control"] == "no-store"
+    off = ann.get("/api/records?spoilers=off")
+    assert off.status_code == 200 and off.json()["revealed"] is True
+    assert ann.get("/api/records?spoilers=maybe").status_code == 422
+
+
+def test_the_claude_tools_and_strangers_cannot_turn_spoilers_off(app):
+    signed_in(app, "Ann")
+    assert TestClient(app).get("/api/records").status_code == 401
+    tools = TestClient(app, headers=OWNER)
+    assert tools.get("/api/records").status_code == 200  # the safe view is fine
+    res = tools.get("/api/records?spoilers=off")
+    assert (res.status_code, res.json()["detail"]) == (403, "no_viewer")

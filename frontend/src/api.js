@@ -39,6 +39,8 @@ export const setEpisode = (n, episode, confirm = false) =>
     body: JSON.stringify({ episode, confirm }),
   });
 export const getOverallScore = () => request('/api/score');
+// spoilers 'off' counts every season, so it is only ever asked for on purpose.
+export const getRecords = (spoilers = 'on') => request(`/api/records?spoilers=${spoilers}`);
 export const getGame = (n) => request(`/api/seasons/${n}/game`);
 const put = (path, body) => request(path, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 export const putVote = (n, body) => put(`/api/seasons/${n}/vote`, body);

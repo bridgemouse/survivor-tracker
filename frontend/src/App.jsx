@@ -8,6 +8,8 @@ import title from './assets/title.webp';
 import AllSeasons from './components/AllSeasons';
 import HouseholdScore from './components/HouseholdScore';
 import ListControls from './components/ListControls';
+import RecordBook from './components/RecordBook';
+import RecordBookCard from './components/RecordBookCard';
 import FilterPanel from './components/FilterPanel';
 import BioSheet from './components/BioSheet';
 import SearchBox from './components/SearchBox';
@@ -15,6 +17,7 @@ import SeasonCard from './components/SeasonCard';
 import { CloseIcon, GearIcon, SearchIcon } from './components/icons';
 import NowWatching from './components/NowWatching';
 import ShowScreen from './components/ShowScreen';
+import useRecordsRoute from './useRecordsRoute';
 import useShowRoute from './useShowRoute';
 import useSeasonHash from './useSeasonHash';
 import holdInView from './holdInView';
@@ -38,6 +41,7 @@ export default function App() {
   const [browsing, setBrowsing] = useState(false);
   const searchButton = useRef(null);
   const route = useShowRoute();
+  const records = useRecordsRoute();
   const [stamp, setStamp] = useState(0); // bumped when a card may be out of date, so it is read again
 
   const load = useCallback(() => {
@@ -129,6 +133,7 @@ export default function App() {
         <SeasonTrail seasons={seasons} onOpen={() => setBrowsing(true)} />
         <NowWatching seasons={seasons} stamp={stamp} onOpen={route.opened} />
         <HouseholdScore stamp={stamp} />
+        <RecordBookCard stamp={stamp} onOpen={records.opened} />
       </header>
       <ListControls filters={filters} roads={roads} onChange={setFilters} onOpenFilters={() => setFiltering(true)} />
       {error && <p className="error">Could not load seasons: {error}</p>}
@@ -162,6 +167,7 @@ export default function App() {
         <BioSheet person={bio.person} season={bio.season} returnFocusTo={bio.trigger} onClose={() => setBio(null)} />,
         document.body,
       )}
+      {records.open && <RecordBook onClose={records.close} />}
       {browsing && <AllSeasons seasons={seasons} onPick={jump} onClose={closeAll} />}
       {settings && <SettingsDrawer seasons={seasons} onClose={closeSettings} onDataChanged={reload} />}
     </div>

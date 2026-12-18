@@ -850,6 +850,53 @@ def official_step_outcomes(conn, household, number, episode, steps, done):
     return {step: covered[step] for step in done if step in covered}
 
 
+def record_data(conn, household, reveal=False):
+    """The numbers behind the record book, for the seasons the household may be told about.
+
+    Those it has watched. With `reveal` every season is counted: the household has asked to be spoiled, and the
+    caller must have checked that it meant to. Per player per season, and per player per episode.
+    """
+    total = conn.execute("SELECT COUNT(*) AS n FROM seasons").fetchone()["n"]
+    seasons = [dict(r) for r in conn.execute(
+        f"SELECT s.number, s.title FROM seasons s JOIN {WATCH} w ON w.season_number = s.number "
+        "WHERE w.status = 'watched' OR ? ORDER BY s.number", (household, int(reveal)))]
+    out = {"seasons": seasons, "total_seasons": total, "revealed": bool(reveal), "players": [], "episodes": []}
+    numbers = [s["number"] for s in seasons]
+    if not numbers:
+        return out
+    marks = ",".join("?" * len(numbers))
+    people = {}
+    for r in conn.execute(
+        "SELECT a.id, a.season_number, p.key, p.name, a.image_path, pl.finish_position FROM appearances a "
+        "JOIN people p ON p.id = a.person_id LEFT JOIN placements pl ON pl.appearance_id = a.id "
+        f"WHERE a.season_number IN ({marks}) ORDER BY a.season_number", numbers
+    ):
+        people[r["id"]] = {
+            "person_key": r["key"], "name": r["name"], "image": _image(r["image_path"]), "season": r["season_number"],
+            "finish": r["finish_position"], "immunity": 0, "reward": 0, "votes": 0, "right": 0, "counted": 0}
+    exits = {(r["appearance_id"], r["episode"]) for r in conn.execute(
+        "SELECT re.appearance_id, re.episode FROM roster_events re JOIN appearances a ON a.id = re.appearance_id "
+        f"WHERE re.kind = 'out' AND a.season_number IN ({marks})", numbers)}
+    for t in conn.execute(
+        "SELECT appearance_id, episode, immunity_wins, reward_wins, votes_against, right_votes, counted_votes "
+        f"FROM player_tallies WHERE season_number IN ({marks})", numbers
+    ):
+        p = people.get(t["appearance_id"])
+        if p is None:
+            continue
+        p["immunity"] += t["immunity_wins"]
+        p["reward"] += t["reward_wins"]
+        p["votes"] += t["votes_against"]
+        p["right"] += t["right_votes"]
+        p["counted"] += t["counted_votes"]
+        if t["votes_against"] > 0:
+            out["episodes"].append({
+                "person_key": p["person_key"], "name": p["name"], "image": p["image"], "season": p["season"],
+                "episode": t["episode"], "votes": t["votes_against"], "left": (t["appearance_id"], t["episode"]) in exits})
+    out["players"] = list(people.values())
+    return out
+
+
 def _by_name(person):
     return person["name"].casefold()
 

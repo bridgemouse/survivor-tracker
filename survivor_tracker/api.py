@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import bios, current, db, faces, game, photos, scrape, spoiler, viewers
+from . import bios, current, db, faces, game, photos, records, scrape, spoiler, viewers
 from .refresh import RefreshJob
 from .wiki import WikiClient
 
@@ -312,6 +312,18 @@ def create_app(db_path, images_dir, frontend_dir=None, runner=None, meta_path="s
     @app.get("/api/score")
     def get_overall_score(conn=Depends(get_conn), mine=Depends(household)):
         return game.overall(conn, mine)
+
+    @app.get("/api/records")
+    def get_records(request: Request, spoilers: Literal["on", "off"] = "on", conn=Depends(get_conn),
+                    mine=Depends(household)):
+        """The record book. With spoilers on, only seasons the household has watched count. Asking for them off needs
+        a signed-in person, so the Claude tools and the CLI cannot spoil anyone."""
+        reveal = spoilers == "off"
+        if reveal:
+            person_of(request, conn, mine)
+        data = spoiler.record_data(conn, mine, reveal)
+        return {"revealed": reveal, "seasons": len(data["seasons"]), "total_seasons": data["total_seasons"],
+                **records.build(data)}
 
     @app.put("/api/seasons/{number}/vote")
     def put_vote(request: Request, number: int, body: VoteBody, conn=Depends(get_conn), mine=Depends(household)):
