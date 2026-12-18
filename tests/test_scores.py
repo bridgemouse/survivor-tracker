@@ -5,6 +5,8 @@ import pytest
 from episode_helpers import at, make_season
 from fastapi.testclient import TestClient
 
+from conftest import OWNER
+
 from survivor_tracker import api, db, spoiler
 
 FORBIDDEN = ("finish_position", "is_winner", "placement", "winner")
@@ -28,7 +30,7 @@ def season(conn):
 
 
 def board(conn):
-    return {p["name"]: p for p in spoiler.scores(conn, 1)["players"]}
+    return {p["name"]: p for p in spoiler.scores(conn, 1, 1)["players"]}
 
 
 def numbers(player):
@@ -44,7 +46,7 @@ def test_totals_stop_before_the_saved_episode(season):
 
 def test_every_player_is_listed_by_name_with_zeros(season):
     at(season, 1)
-    data = spoiler.scores(season, 1)
+    data = spoiler.scores(season, 1, 1)
     assert [p["name"] for p in data["players"]] == ["Ann Alpha", "Ben Beta", "Cy Gamma", "Dee Delta", "Eli Eps"]
     assert all(numbers(p) == (0, 0, 0, 0, 0) for p in data["players"])
 
@@ -58,39 +60,39 @@ def test_players_who_are_out_say_when(season, position, gone):
 
 def test_a_season_with_no_tally_rows_says_so(conn):
     make_season(conn)
-    assert spoiler.scores(conn, 1)["tallied"] is False
+    assert spoiler.scores(conn, 1, 1)["tallied"] is False
 
 
 def test_rows_from_later_episodes_still_count_as_tallied(season):
     at(season, 1)
-    assert spoiler.scores(season, 1)["tallied"] is True
+    assert spoiler.scores(season, 1, 1)["tallied"] is True
 
 
 def test_an_import_that_found_nothing_to_count_is_still_tallied(conn):
     make_season(conn)
     conn.execute("UPDATE episode_data_status SET tallied = 1 WHERE season_number = 1")
-    assert spoiler.scores(conn, 1)["tallied"] is True
+    assert spoiler.scores(conn, 1, 1)["tallied"] is True
 
 
 @pytest.mark.parametrize("state", ["incomplete", None])
 def test_unusable_data_gives_no_players(conn, state):
     make_season(conn, data=state)
-    assert spoiler.scores(conn, 1) == {"episode": 1, "data": state or "missing", "tallied": False, "players": []}
+    assert spoiler.scores(conn, 1, 1) == {"episode": 1, "data": state or "missing", "tallied": False, "players": []}
 
 
 def test_an_unknown_season_is_none(conn):
-    assert spoiler.scores(conn, 9) is None
+    assert spoiler.scores(conn, 1, 9) is None
 
 
 def test_a_season_not_in_progress_is_refused(conn):
     make_season(conn, status="watched")
     with pytest.raises(spoiler.EpisodeError):
-        spoiler.scores(conn, 1)
+        spoiler.scores(conn, 1, 1)
 
 
 def test_no_outcome_fields_are_sent(season):
     at(season, 6)
-    text = json.dumps(spoiler.scores(season, 1)).lower()
+    text = json.dumps(spoiler.scores(season, 1, 1)).lower()
     assert not any(word in text for word in FORBIDDEN)
 
 
@@ -100,7 +102,7 @@ def client(tmp_path, **season_args):
     db.init(conn)
     make_season(conn, **season_args)
     conn.close()
-    return TestClient(api.create_app(path, tmp_path / "images", runner=lambda: {}))
+    return TestClient(api.create_app(path, tmp_path / "images", runner=lambda: {}), headers=OWNER)
 
 
 def test_the_endpoint_returns_the_board_uncached(tmp_path):

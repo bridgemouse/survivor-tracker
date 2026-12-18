@@ -3,7 +3,7 @@ import cv2
 from fastapi.testclient import TestClient
 
 from survivor_tracker import api, db, faces, scrape
-from conftest import FakeWiki, META
+from conftest import OWNER, FakeWiki, META
 
 
 def test_crop_box_centres_the_face_and_stays_inside_the_image():
@@ -36,7 +36,7 @@ def test_winner_image_uses_the_face_crop_when_there_is_one(tmp_path):
     db.init(conn)
     scrape.run(conn, FakeWiki(), META, tmp_path / "images", min_cast=3)
     db.set_status(conn, 1, "watched")
-    client = TestClient(api.create_app(db_path, tmp_path / "images", runner=lambda: {}))
+    client = TestClient(api.create_app(db_path, tmp_path / "images", runner=lambda: {}), headers=OWNER)
     plain = client.get("/api/seasons").json()[0]["winner_image"]
     assert plain.startswith("/img/") and "faces" not in plain
     crop = faces.face_path(tmp_path / "images", plain.rsplit("/", 1)[1])

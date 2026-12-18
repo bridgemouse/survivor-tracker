@@ -22,7 +22,8 @@ The names, seasons and artwork in these screenshots are invented demo data.
 - Player pages with age, birthdate, hometown, career, a full-size photo and the wiki biography.
 - "Road to" filters that show what to watch before a returnee season.
 - Filters for watch status, era, location and returnee seasons, plus castaway search.
-- A "Now watching" strip for the seasons you are in the middle of.
+- A "Now watching" card for each season you are in the middle of.
+- Households: people who watch together share a watched list, and everyone else has their own.
 - Works well on a phone and can be added to the home screen.
 
 ## Spoiler safety
@@ -31,7 +32,7 @@ Spoiler rules are enforced on the server, so hidden information never reaches th
 
 - Winners and finish order are sent only for seasons marked **Watched**.
 - Unwatched casts are grouped by starting tribe.
-- Each season you are watching has a card on the home screen that opens its own screen with three tabs. **Cast** shows the players as of the episode you are about to watch: current tribes, and who is out. It shows nothing from that episode or later, and the saved episode is shared by everyone using the app. **Story** lists what happened in each episode you have finished: reward and immunity winners, who left and how, tribe swaps, the merge, and players coming back. **Scores** is a sortable table over the same finished episodes: individual immunity and reward wins, votes against, and how often each player voted for the person who left.
+- Each season you are watching has a card on the home screen that opens its own screen with three tabs. **Cast** shows the players as of the episode you are about to watch: current tribes, and who is out. It shows nothing from that episode or later, and the saved episode is shared by the people in your household. **Story** lists what happened in each episode you have finished: reward and immunity winners, who left and how, tribe swaps, the merge, and players coming back. **Scores** is a sortable table over the same finished episodes: individual immunity and reward wins, votes against, and how often each player voted for the person who left.
 - A season whose cast is made up of past winners stays locked until you mark it watched.
 - Biographies are hidden section by section until you have seen the seasons they talk about. You can choose to reveal the rest.
 
@@ -47,15 +48,21 @@ cd survivor-tracker
 docker compose up -d --build
 ```
 
-Open `http://localhost:8200`, open **Settings**, and press **Refresh data**. The first run takes about 10 to 15 minutes while it reads the wiki and downloads around a thousand images. Your watch list is stored in a Docker volume and a refresh never changes it.
+Open `http://localhost:8200`, open **Settings**, and press **Refresh data**. The first run takes about 10 to 15 minutes while it reads the wiki and downloads around a thousand images. The first visit asks who you are: the first name entered owns the watched list and looks after the data. Watched lists are stored in a Docker volume and a refresh never changes them.
 
 Press **Refresh data** again to rebuild everything. For a season that is airing, **Update current season** re-reads only that season, and the server does the same check once a day: it asks survivoR whether anything changed and does nothing if it has not. You can mark an episode finished before its results have arrived (up to three ahead); the screens say what is missing and fill in later.
 
 Refresh also downloads episode data (who left, tribe changes, challenge winners and votes) from [survivoR](https://github.com/doehm/survivoR), about 22 MB. If that step fails, your wiki data is untouched and the refresh summary says so.
 
+## Sharing it
+
+Each device picks a name on its first visit, or adds one, choosing its own watched list or joining someone's. A cookie remembers it; **Switch person** in Settings forgets it. The first household can refresh the data and remove names, except the owner: the first person who arrived.
+
 ## Read this before you expose it
 
-There is **no login**, and everyone who can reach the app shares one watch list. Run it on your home network or behind a VPN. Do not put it on the public internet as it stands.
+There is **no password**. A name only says which list to show: everyone who can reach the app can pick any name, change that list and, through the first household's names, use its admin buttons. Run it on your home network or behind a VPN, for people you trust. Do not put it on the public internet as it stands.
+
+Upgrading from a version without households copies the database to `survivor.db.before-households` first, then gives the existing list to the first person who opens the app.
 
 ## Configuration
 
@@ -70,7 +77,7 @@ Command line, inside the container or a local install:
 
 ```bash
 survivor-tracker scrape
-survivor-tracker set-status --watched 1,2,3 --in-progress 4
+survivor-tracker set-status --watched 1,2,3 --in-progress 4   # --household N for another list
 ```
 
 ## Development
@@ -102,7 +109,7 @@ tests/, e2e/        Python and browser tests
 
 ## Optional: MCP server
 
-`mcp/server.py` lets an AI assistant that speaks the Model Context Protocol list seasons, set watch status and search castaways. It goes through the same API, so it cannot see outcomes for seasons you have not watched.
+`mcp/server.py` lets an AI assistant that speaks the Model Context Protocol list seasons, set watch status and search castaways. It goes through the same API, so it cannot see outcomes for seasons you have not watched. It works on the first household's list.
 
 ```bash
 python3 -m venv mcp/.venv && mcp/.venv/bin/pip install -r mcp/requirements.txt

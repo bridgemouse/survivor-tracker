@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { search } from '../api';
 
-export default function SearchBox({ onJump, onClose, closing = false, onClosed }) {
+export default function SearchBox({ onJump, onOpenBio, onClose, closing = false, onClosed }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState([]);
   const pill = useRef(null);
@@ -40,21 +40,25 @@ export default function SearchBox({ onJump, onClose, closing = false, onClosed }
         <ul className="results">
           {results.map((p) => (
             <li key={p.person_key}>
-              {p.image ? <img src={p.image} alt="" width="44" height="44" loading="lazy" /> :<div className="silhouette small" />}
-              <div>
-                <strong>{p.name}</strong>
-                {p.watched_seasons.length === 0 ? (
-                  <span className="muted">No watched seasons</span>
-                ) : (
-                  <span className="jumps">
-                    {p.watched_seasons.map((s) => (
-                      <button key={s.number} className="chip" onClick={() => { setQ(''); onJump(s.number); }}>
-                        S{s.number} {s.title}
-                      </button>
-                    ))}
-                  </span>
-                )}
-              </div>
+              <button className="result-open" onClick={(e) => onOpenBio?.(p, e.currentTarget)} disabled={!p.bio_season}>
+                {p.image ? <img src={p.image} alt="" width="44" height="44" loading="lazy" /> : <div className="silhouette small" />}
+                <span className="result-text">
+                  <strong>{p.name}</strong>
+                  {p.ages?.length > 0 && (
+                    <span className="muted result-ages">Age {p.ages.map((a) => `${a.age} in S${a.season}`).join(', ')}</span>
+                  )}
+                  {p.watched_seasons.length === 0 && <span className="muted">No watched seasons</span>}
+                </span>
+              </button>
+              {p.watched_seasons.length > 0 && (
+                <span className="jumps">
+                  {p.watched_seasons.map((s) => (
+                    <button key={s.number} className="chip" onClick={() => { setQ(''); onJump(s.number); }}>
+                      S{s.number} {s.title}
+                    </button>
+                  ))}
+                </span>
+              )}
             </li>
           ))}
         </ul>

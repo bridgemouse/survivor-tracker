@@ -14,6 +14,16 @@ function formatBirthdate(iso) {
   return new Date(y, m - 1, d).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
+// Whole years from the birthdate to today, or null when the date is not known.
+function ageToday(iso) {
+  if (!iso) return null;
+  const [y, m, d] = iso.split('-').map(Number);
+  const now = new Date();
+  let age = now.getFullYear() - y;
+  if (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d)) age -= 1;
+  return age >= 0 ? age : null;
+}
+
 function AlsoPlayed({ numbers, onPick }) {
   const { titleOf, logoOf } = useContext(SeasonNav);
   return (
@@ -177,6 +187,7 @@ export default function BioSheet({ person, season, returnFocusTo, onClose, onPre
               <dl className="facts">
                 <Fact label="Age at filming" value={data.facts.age_when_aired} />
                 <Fact label="Born" value={formatBirthdate(data.facts.birthdate)} />
+                {data.facts.birthdate && <Fact label="Age today" value={ageToday(data.facts.birthdate)} />}
                 <Fact label="Hometown" value={data.facts.hometown} />
                 <Fact label="Career" value={data.facts.career} />
               </dl>

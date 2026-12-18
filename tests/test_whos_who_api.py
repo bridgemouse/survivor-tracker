@@ -2,6 +2,8 @@ import pytest
 from episode_helpers import make_season
 from fastapi.testclient import TestClient
 
+from conftest import OWNER
+
 from survivor_tracker import api, db
 
 
@@ -12,7 +14,7 @@ def client(tmp_path):
     db.init(conn)
     make_season(conn)
     conn.close()
-    return TestClient(api.create_app(db_path, tmp_path / "images", runner=lambda: {}))
+    return TestClient(api.create_app(db_path, tmp_path / "images", runner=lambda: {}), headers=OWNER)
 
 
 def test_get_whos_who_at_the_start(client):
@@ -72,7 +74,7 @@ def test_a_locked_season_is_409(tmp_path):
     conn.execute("UPDATE seasons SET cast_reveals_winners = 1 WHERE number = 1")
     conn.commit()
     conn.close()
-    c = TestClient(api.create_app(path, tmp_path / "images", runner=lambda: {}))
+    c = TestClient(api.create_app(path, tmp_path / "images", runner=lambda: {}), headers=OWNER)
     for what in ("whos-who", "story", "scores"):
         response = c.get(f"/api/seasons/1/{what}")
         assert response.status_code == 409 and response.json()["detail"] == "locked", what

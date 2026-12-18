@@ -105,7 +105,14 @@ test('cards, cast strip, bio sheet with spoiler gating, status, locked season, s
   await page.getByRole('button', { name: 'Search castaways' }).click();
   await page.getByPlaceholder('Search castaways…').fill('ben');
   await expect(page.getByRole('button', { name: /S1 Borneo/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /S2/ })).toHaveCount(0);
+  await expect(page.locator('.results .chip', { hasText: 'S2' })).toHaveCount(0);
+  // The whole result opens the bio, not just a season pill
+  await page.locator('.results .result-open', { hasText: 'Ben Beta' }).click();
+  const found = page.getByRole('dialog', { name: 'Ben Beta bio' });
+  await expect(found).toBeVisible();
+  await expect(found.getByText('Age at filming')).toBeVisible();
+  await found.getByRole('button', { name: 'Close' }).click();
+  await expect(found).toHaveCount(0);
   // The search grows across the title and stops short of settings, which stays usable
   await page.waitForTimeout(300);
   const pill = await page.locator('.search-pill').boundingBox();

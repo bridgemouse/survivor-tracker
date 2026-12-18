@@ -13,22 +13,22 @@ def season(conn, complete):
 
 
 def position(conn):
-    return spoiler.whos_who(conn, 1)["episode"]
+    return spoiler.whos_who(conn, 1, 1)["episode"]
 
 
 def test_finishing_the_last_episode_in_the_data_is_not_the_end(conn):
     season(conn, 0)
     at(conn, 6)
-    assert spoiler.set_episode(conn, 1, 7) == {"episode": 7, "season_complete": False}
+    assert spoiler.set_episode(conn, 1, 1, 7) == {"episode": 7, "season_complete": False}
     assert position(conn) == 7
 
 
 def test_the_user_may_run_three_episodes_ahead_of_the_data(conn):
     season(conn, 0)
     at(conn, 9)
-    assert spoiler.set_episode(conn, 1, 10)["episode"] == 10
+    assert spoiler.set_episode(conn, 1, 1, 10)["episode"] == 10
     with pytest.raises(spoiler.EpisodeError) as refused:
-        spoiler.set_episode(conn, 1, 11)
+        spoiler.set_episode(conn, 1, 1, 11)
     assert refused.value.code == "no_such_episode"
 
 
@@ -37,23 +37,23 @@ def test_being_ahead_of_the_data_is_reported_to_every_screen(conn, saved, waitin
     season(conn, 0)
     at(conn, saved)
     for read in (spoiler.whos_who, spoiler.story, spoiler.scores):
-        assert read(conn, 1)["waiting"] == waiting
+        assert read(conn, 1, 1)["waiting"] == waiting
 
 
 @pytest.mark.parametrize("complete", [1, None])
 def test_a_complete_or_old_season_still_ends_at_its_last_episode(conn, complete):
     season(conn, complete)
     at(conn, 6)
-    assert spoiler.set_episode(conn, 1, 7) == {"episode": 6, "season_complete": True}
+    assert spoiler.set_episode(conn, 1, 1, 7) == {"episode": 6, "season_complete": True}
     with pytest.raises(spoiler.EpisodeError):
-        spoiler.set_episode(conn, 1, 8, confirm=True)
-    assert spoiler.whos_who(conn, 1)["waiting"] is None
+        spoiler.set_episode(conn, 1, 1, 8, confirm=True)
+    assert spoiler.whos_who(conn, 1, 1)["waiting"] is None
 
 
 def test_a_season_that_completes_while_the_user_is_ahead_reads_as_finished(conn):
     season(conn, 1)
     at(conn, 9)
-    data = spoiler.whos_who(conn, 1)
+    data = spoiler.whos_who(conn, 1, 1)
     assert data["finished"] is True and data["episode"] == 7 and data["waiting"] is None
 
 
@@ -61,4 +61,4 @@ def test_a_season_that_completes_while_the_user_is_ahead_reads_as_finished(conn)
 def test_otherwise_nothing_reads_as_finished(conn, complete, saved):
     season(conn, complete)
     at(conn, saved)
-    assert spoiler.whos_who(conn, 1)["finished"] is False
+    assert spoiler.whos_who(conn, 1, 1)["finished"] is False

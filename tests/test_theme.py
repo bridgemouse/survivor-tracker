@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from survivor_tracker import db, parse, scrape, spoiler
-from conftest import FakeWiki, META
+from conftest import OWNER, FakeWiki, META
 
 
 def test_cast_rows_carry_the_starting_tribe_only():
@@ -26,7 +26,7 @@ def test_scrape_stores_tribes_and_cast_shows_them(conn, tmp_path):
     scrape.run(conn, TribeWiki(), META, tmp_path / "images", min_cast=3)
     for status in ("unwatched", "watched"):
         db.set_status(conn, 1, status)
-        cast = spoiler.get_season(conn, 1)["cast"]
+        cast = spoiler.get_season(conn, 1, 1)["cast"]
         assert cast[0]["tribe"] == {"name": "X", "color": "#123456", "text_color": "white"}
 
 
@@ -47,7 +47,7 @@ def test_season_responses_carry_the_logo_when_downloaded(tmp_path):
     c = db.connect(db_path)
     db.init(c)
     scrape.run(c, FakeWiki(), META, tmp_path / "images", min_cast=3)
-    client = TestClient(api.create_app(db_path, tmp_path / "images", runner=lambda: {}))
+    client = TestClient(api.create_app(db_path, tmp_path / "images", runner=lambda: {}), headers=OWNER)
     assert "logo" not in client.get("/api/seasons/1").json()
     logo = scrape.logo_path(tmp_path / "images", 1)
     logo.parent.mkdir()

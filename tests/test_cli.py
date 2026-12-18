@@ -91,3 +91,23 @@ def test_serve_starts_the_daily_check(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "run_daily", lambda check, stop: started.set() if callable(check) else None)
     cli.cmd_serve(argparse.Namespace(host="127.0.0.1", port=0))
     assert started.is_set()
+
+
+def test_set_status_can_name_another_household(tmp_path, monkeypatch):
+    from survivor_tracker import viewers
+    _seed(tmp_path, monkeypatch)
+    conn = db.connect(tmp_path / "survivor.db")
+    viewers.add(conn, "Ann", None)
+    theirs = viewers.add(conn, "Robin", None)["household_id"]
+    cli.main(["set-status", "--watched", "1", "--household", str(theirs)])
+    got = {(r["household_id"], r["season_number"]): r["status"] for r in conn.execute("SELECT * FROM watch_status")}
+    assert got[(theirs, 1)] == "watched" and got[(1, 1)] == "unwatched"
+
+
+def test_set_status_refuses_a_household_that_is_not_there(tmp_path, monkeypatch, capsys):
+    import pytest
+    _seed(tmp_path, monkeypatch)
+    with pytest.raises(SystemExit) as e:
+        cli.main(["set-status", "--watched", "1", "--household", "9"])
+    assert e.value.code == 1
+    assert capsys.readouterr().err.strip() == "unknown household 9"

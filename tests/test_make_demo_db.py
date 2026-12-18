@@ -38,13 +38,13 @@ def test_demo_has_an_in_progress_season_with_episode_events(tmp_path):
     mod = load_script()
     mod.main(tmp_path)
     conn = db.connect(tmp_path / "survivor.db")
-    assert spoiler.season_summary(conn, 4)["status"] == "in_progress"
-    first = spoiler.whos_who(conn, 4)
+    assert spoiler.season_summary(conn, 1, 4)["status"] == "in_progress"
+    first = spoiler.whos_who(conn, 1, 4)
     assert first["episode"] == 1 and first["out"] == []
     assert [t["name"] for t in first["tribes"]] == ["Moku", "Sina", "Tala"]
     conn.execute("UPDATE episode_position SET episode = 4 WHERE season_number = 4")
     conn.commit()
-    later = spoiler.whos_who(conn, 4)
+    later = spoiler.whos_who(conn, 1, 4)
     assert [m["name"] for m in later["out"]] == ["Ina Joss", "Mae Nox", "Ola Pym", "Pru Quill"]
 
 
@@ -55,7 +55,7 @@ def test_demo_story_has_every_kind_of_item(tmp_path):
     conn = db.connect(tmp_path / "survivor.db")
     conn.execute("UPDATE episode_position SET episode = 5 WHERE season_number = 4")
     conn.commit()
-    found = {e["episode"]: e["items"] for e in spoiler.story(conn, 4)["entries"]}
+    found = {e["episode"]: e["items"] for e in spoiler.story(conn, 1, 4)["entries"]}
     assert sorted(found) == [1, 2, 3, 4]
     assert [i["kind"] for i in found[4]] == ["merge", "challenge", "challenge", "return"]
     assert found[4][0]["tribe"]["name"] == "Rakau" and found[4][0]["count"] == 6
@@ -74,7 +74,7 @@ def test_demo_board_changes_with_the_episode(tmp_path):
     def board(episode):
         conn.execute("UPDATE episode_position SET episode = ? WHERE season_number = 4", (episode,))
         conn.commit()
-        return {p["name"]: p for p in spoiler.scores(conn, 4)["players"]}
+        return {p["name"]: p for p in spoiler.scores(conn, 1, 4)["players"]}
 
     later, earlier = board(5), board(4)
     gia = ("immunity", "reward", "votes_against", "right", "counted")

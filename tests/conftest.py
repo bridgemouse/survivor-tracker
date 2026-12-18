@@ -2,6 +2,9 @@ import pytest
 
 from survivor_tracker import db
 
+# The header the Claude tools send: it speaks for the first household.
+OWNER = {"X-Household": "1"}
+
 
 def season_text(number, year, names, winner=None):
     rows = ""

@@ -2,6 +2,9 @@
 
 Anything derived from finish order or winners is gated on a season being marked
 `watched`. Seasons flagged cast_reveals_winners are locked until watched.
+
+What has been watched differs between households, so every function that depends on it takes the
+household asking. It is required on purpose: there is no list to fall back to.
 """
 import json
 from collections import defaultdict
@@ -9,9 +12,15 @@ from collections import defaultdict
 from . import bio as bio_parse
 from . import db, parse
 
+# One household's status for every season; a season it has never touched is unwatched. Takes the household.
+WATCH = (
+    "(SELECT sn.number AS season_number, COALESCE(x.status, 'unwatched') AS status FROM seasons sn "
+    "LEFT JOIN watch_status x ON x.season_number = sn.number AND x.household_id = ?)"
+)
+
 SEASON_SQL = (
     "SELECT s.number, s.title, s.year, s.location, s.themes, s.cast_reveals_winners, w.status "
-    "FROM seasons s JOIN watch_status w ON w.season_number = s.number"
+    f"FROM seasons s JOIN {WATCH} w ON w.season_number = s.number"
 )
 
 
@@ -33,7 +42,7 @@ def _image(path):
     return f"/img/{path}" if path else None
 
 
-def _winners(conn):
+def _winners(conn, household):
     """Winner name and headshot, for watched seasons only (gated in the same statement)."""
     return {
         r["season_number"]: (r["name"], _image(r["image_path"]))
@@ -41,16 +50,16 @@ def _winners(conn):
             "SELECT a.season_number, a.image_path, p.name FROM placements pl "
             "JOIN appearances a ON a.id = pl.appearance_id "
             "JOIN people p ON p.id = a.person_id "
-            "JOIN watch_status w ON w.season_number = a.season_number "
-            "WHERE pl.finish_position = 1 AND w.status = 'watched'"
+            f"JOIN {WATCH} w ON w.season_number = a.season_number "
+            "WHERE pl.finish_position = 1 AND w.status = 'watched'", (household,)
         )
     }
 
 
-def list_seasons(conn, status=None, theme=None, from_=None, to=None):
-    winners = _winners(conn)
+def list_seasons(conn, household, status=None, theme=None, from_=None, to=None):
+    winners = _winners(conn, household)
     out = []
-    for row in conn.execute(SEASON_SQL + " ORDER BY s.number"):
+    for row in conn.execute(SEASON_SQL + " ORDER BY s.number", (household,)):
         s = _season_dict(row)
         if status and s["status"] != status:
             continue
@@ -69,17 +78,17 @@ def list_seasons(conn, status=None, theme=None, from_=None, to=None):
     return out
 
 
-def season_summary(conn, number):
-    row = conn.execute(SEASON_SQL + " WHERE s.number = ?", (number,)).fetchone()
+def season_summary(conn, household, number):
+    row = conn.execute(SEASON_SQL + " WHERE s.number = ?", (household, number)).fetchone()
     return _season_dict(row) if row else None
 
 
-def _watched_seasons_by_person(conn):
+def _watched_seasons_by_person(conn, household):
     by_person = {}
     for r in conn.execute(
         "SELECT a.person_id, a.season_number FROM appearances a "
-        "JOIN watch_status w ON w.season_number = a.season_number "
-        "WHERE w.status = 'watched' ORDER BY a.season_number"
+        f"JOIN {WATCH} w ON w.season_number = a.season_number "
+        "WHERE w.status = 'watched' ORDER BY a.season_number", (household,)
     ):
         by_person.setdefault(r["person_id"], []).append(r["season_number"])
     return by_person
@@ -113,7 +122,7 @@ TRIBE_JOIN = (
 )
 
 
-def _cast_plain(conn, number):
+def _cast_plain(conn, household, number):
     rows = conn.execute(
         "SELECT a.person_id, p.key AS person_key, p.name, a.age, a.hometown, a.occupation, "
         f"a.image_path, {TRIBE_COLUMNS} "
@@ -121,22 +130,22 @@ def _cast_plain(conn, number):
         f"{TRIBE_JOIN}"
         "WHERE a.season_number = ? ORDER BY p.name COLLATE NOCASE, p.wiki_title", (number,)
     ).fetchall()
-    watched = _watched_seasons_by_person(conn)
+    watched = _watched_seasons_by_person(conn, household)
     return [_cast_item(r, watched, number) for r in rows]
 
 
-def _cast_revealed(conn, number):
+def _cast_revealed(conn, household, number):
     rows = conn.execute(
         "SELECT a.person_id, p.key AS person_key, p.name, a.age, a.hometown, a.occupation, "
         f"a.image_path, pl.finish_position, {TRIBE_COLUMNS} "
         "FROM appearances a JOIN people p ON p.id = a.person_id "
-        "JOIN watch_status w ON w.season_number = a.season_number "
+        f"JOIN {WATCH} w ON w.season_number = a.season_number "
         f"{TRIBE_JOIN}"
         "LEFT JOIN placements pl ON pl.appearance_id = a.id "
         "WHERE a.season_number = ? AND w.status = 'watched' "
-        "ORDER BY pl.finish_position IS NULL, pl.finish_position, p.name COLLATE NOCASE", (number,)
+        "ORDER BY pl.finish_position IS NULL, pl.finish_position, p.name COLLATE NOCASE", (household, number)
     ).fetchall()
-    watched = _watched_seasons_by_person(conn)
+    watched = _watched_seasons_by_person(conn, household)
     out = []
     for r in rows:
         item = _cast_item(r, watched, number)
@@ -146,23 +155,23 @@ def _cast_revealed(conn, number):
     return out
 
 
-def get_season(conn, number):
-    season = season_summary(conn, number)
+def get_season(conn, household, number):
+    season = season_summary(conn, household, number)
     if season is None:
         return None
     if season["locked"]:
         season["cast"] = []
     elif season["status"] == "watched":
-        season["cast"] = _cast_revealed(conn, number)
+        season["cast"] = _cast_revealed(conn, household, number)
     else:
-        season["cast"] = _cast_plain(conn, number)
+        season["cast"] = _cast_plain(conn, household, number)
     return season
 
 
 VISIBLE_APPEARANCE = "(s.cast_reveals_winners = 0 OR w.status = 'watched')"
 
 
-def search_people(conn, query, limit=25):
+def search_people(conn, household, query, limit=25):
     q = query.strip()
     if len(q) < 2:
         return []
@@ -172,42 +181,48 @@ def search_people(conn, query, limit=25):
         "SELECT DISTINCT p.id, p.key, p.name, p.wiki_title FROM people p "
         "JOIN appearances a ON a.person_id = p.id "
         "JOIN seasons s ON s.number = a.season_number "
-        "JOIN watch_status w ON w.season_number = s.number "
+        f"JOIN {WATCH} w ON w.season_number = s.number "
         f"WHERE p.name LIKE ? ESCAPE '\\' AND {VISIBLE_APPEARANCE} "
-        "ORDER BY p.name COLLATE NOCASE, p.wiki_title LIMIT ?", (like, limit)
+        "ORDER BY p.name COLLATE NOCASE, p.wiki_title LIMIT ?", (household, like, limit)
     ).fetchall()
     out = []
     for p in people:
-        image = conn.execute(
-            "SELECT a.image_path FROM appearances a "
+        # Only appearances the household may see: no age, place or season of a cast it has not watched.
+        seen = conn.execute(
+            "SELECT s.number, s.title, a.age, a.image_path, w.status, pl.finish_position FROM appearances a "
             "JOIN seasons s ON s.number = a.season_number "
-            "JOIN watch_status w ON w.season_number = s.number "
+            f"JOIN {WATCH} w ON w.season_number = s.number "
+            "LEFT JOIN placements pl ON pl.appearance_id = a.id "
             f"WHERE a.person_id = ? AND {VISIBLE_APPEARANCE} "
-            "ORDER BY w.status != 'watched', a.id LIMIT 1", (p["id"],)
-        ).fetchone()
-        watched = conn.execute(
-            "SELECT s.number, s.title FROM appearances a "
-            "JOIN seasons s ON s.number = a.season_number "
-            "JOIN watch_status w ON w.season_number = s.number "
-            "WHERE a.person_id = ? AND w.status = 'watched' ORDER BY s.number", (p["id"],)
+            "ORDER BY w.status != 'watched', a.id", (household, p["id"])
         ).fetchall()
-        out.append({
+        first = seen[0] if seen else None
+        watched = [r for r in seen if r["status"] == "watched"]
+        item = {
             "person_key": p["key"],
             "name": p["name"],
-            "image": _image(image["image_path"]) if image else None,
-            "watched_seasons": [{"number": r["number"], "title": r["title"]} for r in watched],
-        })
+            "image": _image(first["image_path"]) if first else None,
+            "watched_seasons": [{"number": r["number"], "title": r["title"]} for r in sorted(watched, key=lambda r: r["number"])],
+            # The bio opens on this season, as if it had been tapped in that season's cast.
+            "bio_season": {"number": first["number"], "title": first["title"]} if first else None,
+            "ages": [{"season": r["number"], "age": r["age"]} for r in sorted(seen, key=lambda r: r["number"])
+                     if r["age"] is not None],
+        }
+        if first and first["status"] == "watched":
+            item["finish_position"] = first["finish_position"]
+            item["is_winner"] = first["finish_position"] == 1
+        out.append(item)
     return out
 
 
-def _bio_state(conn, person_key, season_number):
+def _bio_state(conn, household, person_key, season_number):
     """Everything the gating decision reads, in one pass. None for any 404 case."""
     person = conn.execute(
         "SELECT id, key, name, wiki_title FROM people WHERE key = ?", (person_key,)
     ).fetchone()
     if person is None:
         return None
-    season = season_summary(conn, season_number)
+    season = season_summary(conn, household, season_number)
     if season is None or season["locked"]:
         return None
     appearance = conn.execute(
@@ -217,14 +232,14 @@ def _bio_state(conn, person_key, season_number):
     if appearance is None:
         return None
     rows = conn.execute(
-        "SELECT s.number, s.title, COALESCE(w.status, 'unwatched') AS status FROM appearances a "
+        "SELECT s.number, s.title, w.status FROM appearances a "
         "JOIN seasons s ON s.number = a.season_number "
-        "LEFT JOIN watch_status w ON w.season_number = s.number "
-        "WHERE a.person_id = ? ORDER BY s.number", (person["id"],)
+        f"JOIN {WATCH} w ON w.season_number = s.number "
+        "WHERE a.person_id = ? ORDER BY s.number", (household, person["id"])
     ).fetchall()
     all_seasons = conn.execute(
-        "SELECT s.number, s.title, COALESCE(w.status, 'unwatched') AS status FROM seasons s "
-        "LEFT JOIN watch_status w ON w.season_number = s.number"
+        "SELECT s.number, s.title, w.status FROM seasons s "
+        f"JOIN {WATCH} w ON w.season_number = s.number", (household,)
     ).fetchall()
     return {
         "person": person,
@@ -238,7 +253,7 @@ def _bio_state(conn, person_key, season_number):
     }
 
 
-def get_bio(conn, person_key, season_number, load_wikitext, reveal=False):
+def get_bio(conn, household, person_key, season_number, load_wikitext, reveal=False):
     """Facts always; bio sections gated per season. Returns None for any 404 case.
 
     load_wikitext(person_id, wiki_title) is called only after the request is validated. The
@@ -246,11 +261,11 @@ def get_bio(conn, person_key, season_number, load_wikitext, reveal=False):
     while the wiki was loading is honoured. Hidden sections (and their titles) are never
     included, and unwatched season names are masked in what is shown.
     """
-    first = _bio_state(conn, person_key, season_number)
+    first = _bio_state(conn, household, person_key, season_number)
     if first is None:
         return None
     wikitext = load_wikitext(first["person"]["id"], first["person"]["wiki_title"])
-    state = _bio_state(conn, person_key, season_number)
+    state = _bio_state(conn, household, person_key, season_number)
     if state is None:
         return None
     person, season, appearance = state["person"], state["season"], state["appearance"]
@@ -306,9 +321,9 @@ def get_bio(conn, person_key, season_number, load_wikitext, reveal=False):
     }
 
 
-def viewable_appearance(conn, person_key, season_number):
+def viewable_appearance(conn, household, person_key, season_number):
     """The appearance behind a photo request, or None for unknown or locked requests."""
-    season = season_summary(conn, season_number)
+    season = season_summary(conn, household, season_number)
     if season is None or season["locked"]:
         return None
     return conn.execute(
@@ -318,7 +333,7 @@ def viewable_appearance(conn, person_key, season_number):
     ).fetchone()
 
 
-def _road_seasons(conn, target, winners_only):
+def _road_seasons(conn, household, target, winners_only):
     """Earlier seasons feeding `target`'s cast. Returns season facts only, never who.
 
     winners_only: seasons its players won (used when the cast itself is a secret, where
@@ -327,7 +342,7 @@ def _road_seasons(conn, target, winners_only):
     sql = (
         "SELECT DISTINCT s.number, s.title, w.status FROM appearances a "
         "JOIN seasons s ON s.number = a.season_number "
-        "JOIN watch_status w ON w.season_number = s.number "
+        f"JOIN {WATCH} w ON w.season_number = s.number "
     )
     if winners_only:
         sql += "JOIN placements pl ON pl.appearance_id = a.id AND pl.finish_position = 1 "
@@ -335,17 +350,17 @@ def _road_seasons(conn, target, winners_only):
         "WHERE a.season_number < ? AND a.person_id IN "
         "(SELECT person_id FROM appearances WHERE season_number = ?) ORDER BY s.number"
     )
-    return [dict(r) for r in conn.execute(sql, (target, target))]
+    return [dict(r) for r in conn.execute(sql, (household, target, target))]
 
 
-def roads(conn):
+def roads(conn, household):
     """What to watch before each returnee season, winners-only casts first."""
     out = []
-    for season in list_seasons(conn):
+    for season in list_seasons(conn, household):
         winners_only = season["cast_reveals_winners"]
         if not winners_only and "returnee" not in season["themes"]:
             continue
-        needed = _road_seasons(conn, season["number"], winners_only)
+        needed = _road_seasons(conn, household, season["number"], winners_only)
         if needed:
             out.append({
                 "season": {"number": season["number"], "title": season["title"]},
@@ -365,8 +380,8 @@ class EpisodeError(Exception):
         self.code = code
 
 
-def _in_progress(conn, number):
-    season = season_summary(conn, number)
+def _in_progress(conn, household, number):
+    season = season_summary(conn, household, number)
     if season is None:
         return None
     if season["status"] != "in_progress":
@@ -376,8 +391,9 @@ def _in_progress(conn, number):
     return season
 
 
-def _position(conn, number):
-    row = conn.execute("SELECT episode FROM episode_position WHERE season_number = ?", (number,)).fetchone()
+def _position(conn, household, number):
+    row = conn.execute("SELECT episode FROM episode_position WHERE household_id = ? AND season_number = ?",
+                       (household, number)).fetchone()
     return row["episode"] if row else 1
 
 
@@ -401,9 +417,9 @@ def data_span(conn, number):
     return (status["complete"] if status else None), last["last"]
 
 
-def _view(conn, number):
+def _view(conn, household, number):
     """The episode to show, and how it stands against the data: (episode, waiting, finished)."""
-    saved = _position(conn, number)
+    saved = _position(conn, household, number)
     complete, last = data_span(conn, number)
     if last is not None and complete == 0 and saved - 1 > last:
         return saved, {"through": last}, False  # the only case that says where the data ends
@@ -412,7 +428,19 @@ def _view(conn, number):
     return saved, None, False
 
 
-def _left_before(conn, number, episode):
+def official_episodes(conn, number):
+    """Episodes whose results are in: listed in the data, with an immunity win or an exit recorded."""
+    if _data_state(conn, number) != "ready":
+        return set()
+    return {r["number"] for r in conn.execute(
+        "SELECT e.number FROM episodes e WHERE e.season_number = ? AND ("
+        "EXISTS (SELECT 1 FROM challenge_wins w WHERE w.season_number = e.season_number "
+        "AND w.episode = e.number AND w.prize = 'immunity') OR "
+        "EXISTS (SELECT 1 FROM roster_events re JOIN appearances a ON a.id = re.appearance_id "
+        "WHERE a.season_number = e.season_number AND re.episode = e.number AND re.kind = 'out'))", (number,))}
+
+
+def _left_before(conn, household, number, episode):
     """{appearance id: episode they left} for those out after the episodes before `episode`."""
     left = {}
     for e in conn.execute(
@@ -424,12 +452,45 @@ def _left_before(conn, number, episode):
             left[e["appearance_id"]] = e["episode"]
         else:
             left.pop(e["appearance_id"], None)
+    # Exits this household tapped in, until the official results cover that episode.
+    official = official_episodes(conn, number)
+    for e in conn.execute(
+        "SELECT appearance_id, episode FROM manual_results WHERE household_id = ? AND season_number = ? "
+        "AND kind = 'exit' AND episode < ? ORDER BY episode", (household, number, episode)
+    ):
+        if e["episode"] not in official:
+            left.setdefault(e["appearance_id"], e["episode"])
+    # And those typed in as the result of a Tribal Council or the fire-making when its step was finished. Where the
+    # data now lists exits for the episode, it covers the first steps that sent someone home, and wins for those.
+    manual = {r["episode"] for r in conn.execute(
+        "SELECT episode FROM manual_episodes WHERE household_id = ? AND season_number = ?", (household, number))}
+    covered = {}
+    for e in official:
+        if e < episode:
+            covered[e] = conn.execute(
+                "SELECT COUNT(*) AS n FROM roster_events re JOIN appearances a ON a.id = re.appearance_id "
+                "WHERE a.season_number = ? AND re.episode = ? AND re.kind = 'out'", (number, e)).fetchone()["n"]
+    sent_home = {}
+    for d in conn.execute("SELECT episode, step FROM step_done WHERE household_id = ? AND season_number = ? "
+                          "ORDER BY rowid", (household, number)):
+        if _kind(d["step"]) in ("tribal", "fire"):
+            sent_home.setdefault(d["episode"], []).append(d["step"])
+    for e in conn.execute(
+        "SELECT appearance_id, episode, step FROM step_results WHERE household_id = ? AND season_number = ? "
+        "AND (step LIKE 'tribal%' OR step = 'fire') AND appearance_id IS NOT NULL AND episode < ? ORDER BY episode",
+        (household, number, episode)
+    ):
+        if e["episode"] in manual:  # typed in whole for the episode: that replaces the steps
+            continue
+        if e["step"] in sent_home.get(e["episode"], [])[:covered.get(e["episode"], 0)]:
+            continue
+        left.setdefault(e["appearance_id"], e["episode"])
     return left
 
 
-def _season_people(conn, number):
+def _season_people(conn, household, number):
     """{appearance id: roster item without a tribe}, in name order."""
-    watched = _watched_seasons_by_person(conn)
+    watched = _watched_seasons_by_person(conn, household)
     return {
         r["id"]: _cast_item({**dict(r), "tribe_name": None, "tribe_color": None, "tribe_text": None}, watched, number)
         for r in conn.execute(
@@ -439,7 +500,7 @@ def _season_people(conn, number):
     }
 
 
-def _roster_at(conn, number, episode):
+def _roster_at(conn, household, number, episode):
     """Who is where after the episodes before `episode`: only events earlier than it count."""
     rows = conn.execute(
         "SELECT a.id, a.person_id, p.key AS person_key, p.name, a.age, a.hometown, a.occupation, "
@@ -451,7 +512,7 @@ def _roster_at(conn, number, episode):
     tribes = {r["key"]: r for r in conn.execute(
         "SELECT key, name, color, text_color FROM tribes WHERE season_number = ?", (number,))}
     tribe_of = {r["id"]: r["start_key"] for r in rows}
-    left = _left_before(conn, number, episode)
+    left = _left_before(conn, household, number, episode)
     for e in conn.execute(
         "SELECT te.appearance_id, te.tribe_key FROM tribe_events te "
         "JOIN appearances a ON a.id = te.appearance_id "
@@ -459,7 +520,7 @@ def _roster_at(conn, number, episode):
     ):
         tribe_of[e["appearance_id"]] = e["tribe_key"]
 
-    watched = _watched_seasons_by_person(conn)
+    watched = _watched_seasons_by_person(conn, household)
     groups, out = {}, []
     for r in rows:
         tribe = tribes.get(tribe_of[r["id"]])
@@ -478,7 +539,7 @@ def _roster_at(conn, number, episode):
     out.sort(key=lambda i: (i["left_episode"], i["name"].casefold()))
     return {
         "tribes": [
-            {"name": t["name"] if t else None, "color": t["color"] if t else None,
+            {"key": t["key"] if t else None, "name": t["name"] if t else None, "color": t["color"] if t else None,
              "text_color": t["text_color"] if t else None, "members": members}
             for t, members in ordered
         ],
@@ -486,23 +547,23 @@ def _roster_at(conn, number, episode):
     }
 
 
-def whos_who(conn, number):
+def whos_who(conn, household, number):
     """The cast as of the saved episode. None for an unknown season; EpisodeError unless in progress."""
-    if _in_progress(conn, number) is None:
+    if _in_progress(conn, household, number) is None:
         return None
-    episode, waiting, finished = _view(conn, number)
+    episode, waiting, finished = _view(conn, household, number)
     state = _data_state(conn, number)
     if state != "ready":
         return {"episode": episode, "data": state or "missing", "tribes": [], "out": []}
     return {"episode": episode, "data": "ready", "waiting": waiting, "finished": finished,
-            **_roster_at(conn, number, episode)}
+            **_roster_at(conn, household, number, episode)}
 
 
-def scores(conn, number):
+def scores(conn, household, number):
     """Each player's totals over the finished episodes. None for an unknown season; EpisodeError unless in progress."""
-    if _in_progress(conn, number) is None:
+    if _in_progress(conn, household, number) is None:
         return None
-    episode, waiting, _ = _view(conn, number)
+    episode, waiting, _ = _view(conn, household, number)
     state = _data_state(conn, number)
     if state != "ready":
         return {"episode": episode, "data": state or "missing", "tallied": False, "players": []}
@@ -515,9 +576,9 @@ def scores(conn, number):
         "SELECT appearance_id, SUM(immunity_wins) AS immunity, SUM(reward_wins) AS reward, "
         "SUM(votes_against) AS votes_against, SUM(right_votes) AS right_total, SUM(counted_votes) AS counted "
         "FROM player_tallies WHERE season_number = ? AND episode < ? GROUP BY appearance_id", (number, episode))}
-    left = _left_before(conn, number, episode)
+    left = _left_before(conn, household, number, episode)
     players = []
-    for appearance_id, person in _season_people(conn, number).items():
+    for appearance_id, person in _season_people(conn, household, number).items():
         total = totals.get(appearance_id)
         players.append({
             **person,
@@ -531,9 +592,9 @@ def scores(conn, number):
     return {"episode": episode, "data": "ready", "waiting": waiting, "tallied": tallied, "players": players}
 
 
-def set_episode(conn, number, episode, confirm=False):
+def set_episode(conn, household, number, episode, confirm=False):
     """Move the saved episode. In a complete season the episode after the last means the season is finished."""
-    if _in_progress(conn, number) is None:
+    if _in_progress(conn, household, number) is None:
         return None
     last = conn.execute(
         "SELECT MAX(number) AS last FROM episodes WHERE season_number = ?", (number,)).fetchone()["last"]
@@ -542,25 +603,205 @@ def set_episode(conn, number, episode, confirm=False):
     open_season = data_span(conn, number)[0] == 0
     if episode < 1 or episode > last + 1 + (AHEAD if open_season else 0):
         raise EpisodeError("no_such_episode")
-    if episode > _position(conn, number) + 1 and not confirm:
+    position = _position(conn, household, number)
+    if episode > position + 1 and not confirm:
         raise EpisodeError("confirm_required")
     stored = episode if open_season else min(episode, last)
     conn.execute(
-        "INSERT INTO episode_position (season_number, episode, updated_at) VALUES (?, ?, ?) "
-        "ON CONFLICT(season_number) DO UPDATE SET episode = excluded.episode, updated_at = excluded.updated_at",
-        (number, stored, db.now_iso()),
+        "INSERT INTO episode_reached (household_id, season_number, episode) VALUES (?, ?, ?) "
+        "ON CONFLICT(household_id, season_number) DO UPDATE SET episode = max(episode, excluded.episode)",
+        (household, number, max(position, episode)),
+    )
+    conn.execute(
+        "INSERT INTO episode_position (household_id, season_number, episode, updated_at) VALUES (?, ?, ?, ?) "
+        "ON CONFLICT(household_id, season_number) DO UPDATE SET episode = excluded.episode, "
+        "updated_at = excluded.updated_at",
+        (household, number, stored, db.now_iso()),
     )
     conn.commit()
     return {"episode": stored, "season_complete": not open_season and episode == last + 1}
+
+
+def _reached(conn, household, number):
+    """The furthest episode this household has been at, counting where it is now."""
+    row = conn.execute("SELECT episode FROM episode_reached WHERE household_id = ? AND season_number = ?",
+                       (household, number)).fetchone()
+    return max(row["episode"] if row else 1, _position(conn, household, number))
+
+
+def _game_position(conn, household, number):
+    """(episode shown, whether it can still be voted on, the episode before which results may be told)."""
+    episode, _, finished = _view(conn, household, number)
+    reached = _reached(conn, household, number)
+    complete, last = data_span(conn, number)
+    upto = episode
+    # A complete season stays on its last episode once that is finished, so its result is told as well.
+    if complete == 1 and episode == last and reached > last:
+        upto = last + 1
+    return episode, not finished and episode >= reached, upto
+
+
+def reopen(conn, household, number):
+    """Make the episode the household is on playable again. Returns that episode, or None if it already is.
+
+    Two mistakes lead here. Finishing too soon: the position has moved on, so it goes back one. Or stepping back
+    after finishing: the position is right, but voting stays closed for an episode that was finished.
+    """
+    if _in_progress(conn, household, number) is None:
+        return None
+    position, reached = _position(conn, household, number), _reached(conn, household, number)
+    if position < reached:
+        reopened = position
+    elif reached == position and position > 1:
+        reopened = position - 1
+        conn.execute("UPDATE episode_position SET episode = ?, updated_at = ? WHERE household_id = ? AND season_number = ?",
+                     (reopened, db.now_iso(), household, number))
+    else:
+        return None
+    conn.execute("INSERT INTO episode_reached (household_id, season_number, episode) VALUES (?, ?, ?) "
+                 "ON CONFLICT(household_id, season_number) DO UPDATE SET episode = excluded.episode",
+                 (household, number, reopened))
+    return reopened
+
+
+def voting_board(conn, household, number, episode=None):
+    """Who can be voted for before an episode: the current one, or an earlier one. None for an unknown season."""
+    if _in_progress(conn, household, number) is None:
+        return None
+    current, still_open, upto = _game_position(conn, household, number)
+    episode = current if episode is None else min(episode, current)
+    state = _data_state(conn, number)
+    board = {"episode": episode, "data": state or "missing", "open": still_open, "upto": upto, "tribes": [],
+             "reached": _reached(conn, household, number)}
+    if state == "ready":
+        board["tribes"] = _roster_at(conn, household, number, episode)["tribes"]
+    return board
+
+
+def official_outcomes(conn, household, number):
+    """{episode: winners and exits} for official results the household has finished watching."""
+    if _in_progress(conn, household, number) is None:
+        return {}
+    return _outcomes_before(conn, number, _game_position(conn, household, number)[2])
+
+
+def _is_watched(conn, household, number):
+    season = season_summary(conn, household, number)
+    return season is not None and season["status"] == "watched"
+
+
+def watched_outcomes(conn, household, number):
+    """Every official result of a season the household has watched, for scoring the votes it made while it aired."""
+    return _outcomes_before(conn, number, 10 ** 6) if _is_watched(conn, household, number) else {}
+
+
+def watched_step_outcomes(conn, household, number, episode, steps):
+    """The data's result for each step it covers, in an episode of a watched season."""
+    return _official_steps(conn, number, episode, steps) if _is_watched(conn, household, number) else {}
+
+
+def _outcomes_before(conn, number, upto):
+    found = {e: {"reward": {"tribes": set(), "people": set()}, "immunity": {"tribes": set(), "people": set()},
+                 "exits": set(), "winner": None} for e in official_episodes(conn, number) if e < upto}
+    for w in conn.execute("SELECT episode, prize, tribe_key, appearance_id FROM challenge_wins "
+                          "WHERE season_number = ? AND episode < ?", (number, upto)):
+        if w["episode"] in found:
+            kind, value = ("tribes", w["tribe_key"]) if w["tribe_key"] else ("people", w["appearance_id"])
+            found[w["episode"]][w["prize"]][kind].add(value)
+    for e in conn.execute("SELECT re.episode, re.appearance_id FROM roster_events re "
+                          "JOIN appearances a ON a.id = re.appearance_id "
+                          "WHERE a.season_number = ? AND re.episode < ? AND re.kind = 'out'", (number, upto)):
+        if e["episode"] in found:
+            found[e["episode"]]["exits"].add(e["appearance_id"])
+    # The Sole Survivor is named only once the season's data is complete, and only for its last episode with results
+    # (a reunion after the finale has none), which the household has finished watching: the episodes found are all
+    # earlier than the one it is on.
+    complete, _ = data_span(conn, number)
+    last = max(official_episodes(conn, number), default=None)
+    if complete == 1 and last in found:
+        winner = conn.execute(
+            "SELECT pl.appearance_id FROM placements pl JOIN appearances a ON a.id = pl.appearance_id "
+            "WHERE a.season_number = ? AND pl.finish_position = 1", (number,)).fetchone()
+        found[last]["winner"] = winner["appearance_id"] if winner else None
+    return found
+
+
+def _kind(step):
+    return step.rstrip("0123456789")
+
+
+def _official_steps(conn, number, episode, steps):
+    """{step: {"tribes": set, "people": set}} for the steps of one episode that the data covers.
+
+    A challenge's winners go to the reward step and the immunity steps (one row each when there are as many rows as
+    steps, otherwise all to the first). The people who left go to the Tribal Councils and the fire-making in the order
+    the data lists them. The Sole Survivor goes to the final, once the season's data is complete and only for the last
+    episode with results. Nothing here is told to anyone: callers gate it.
+    """
+    found = {}
+    wins = conn.execute("SELECT prize, tribe_key, appearance_id FROM challenge_wins "
+                        "WHERE season_number = ? AND episode = ? ORDER BY rowid", (number, episode)).fetchall()
+
+    def outcome(rows):
+        return {"tribes": {r["tribe_key"] for r in rows if r["tribe_key"]},
+                "people": {r["appearance_id"] for r in rows if not r["tribe_key"]}}
+
+    rewards = [w for w in wins if w["prize"] == "reward"]
+    immunity = [w for w in wins if w["prize"] == "immunity"]
+    for step in steps:
+        if _kind(step) == "reward" and rewards:
+            found[step] = outcome(rewards)
+    immune_steps = [s for s in steps if _kind(s) == "immunity"]
+    if immunity and immune_steps:
+        if len(immune_steps) > 1 and len(immunity) == len(immune_steps):
+            for step, row in zip(immune_steps, immunity):
+                found[step] = outcome([row])
+        else:
+            found[immune_steps[0]] = outcome(immunity)
+    leaving = [e["appearance_id"] for e in conn.execute(
+        "SELECT re.appearance_id FROM roster_events re JOIN appearances a ON a.id = re.appearance_id "
+        "WHERE a.season_number = ? AND re.episode = ? AND re.kind = 'out' ORDER BY re.rowid", (number, episode))]
+    for step, person in zip([s for s in steps if _kind(s) in ("tribal", "fire")], leaving):
+        found[step] = {"tribes": set(), "people": {person}}
+    complete, _ = data_span(conn, number)
+    last = max(official_episodes(conn, number), default=None)
+    if complete == 1 and last == episode:
+        winner = conn.execute(
+            "SELECT pl.appearance_id FROM placements pl JOIN appearances a ON a.id = pl.appearance_id "
+            "WHERE a.season_number = ? AND pl.finish_position = 1", (number,)).fetchone()
+        for step in steps:
+            if _kind(step) == "final" and winner:
+                found[step] = {"tribes": set(), "people": {winner["appearance_id"]}}
+    return found
+
+
+def official_step_known(conn, household, number, episode, steps):
+    """Which of the steps of an episode the household has reached the data covers: names only, no results."""
+    if _in_progress(conn, household, number) is None or _data_state(conn, number) != "ready":
+        return set()
+    if episode > _game_position(conn, household, number)[0]:
+        return set()
+    return set(_official_steps(conn, number, episode, steps))
+
+
+def official_step_outcomes(conn, household, number, episode, steps, done):
+    """{step: outcome} for the steps in `done`, which the household has finished watching: finishing a step is how
+    it says it has seen it. Only for an episode it has reached."""
+    if _in_progress(conn, household, number) is None or _data_state(conn, number) != "ready":
+        return {}
+    if episode > _game_position(conn, household, number)[0]:
+        return {}
+    covered = _official_steps(conn, number, episode, steps)
+    return {step: covered[step] for step in done if step in covered}
 
 
 def _by_name(person):
     return person["name"].casefold()
 
 
-def _story_at(conn, number, episode):
+def _story_at(conn, household, number, episode):
     """What happened in each episode before `episode`, newest first. Only earlier events are read."""
-    people = _season_people(conn, number)
+    people = _season_people(conn, household, number)
     tribes = {r["key"]: r for r in conn.execute(
         "SELECT key, name, color, text_color FROM tribes WHERE season_number = ?", (number,))}
 
@@ -655,12 +896,12 @@ def _story_at(conn, number, episode):
     return entries
 
 
-def story(conn, number):
+def story(conn, household, number):
     """The log of finished episodes. None for an unknown season; EpisodeError unless in progress."""
-    if _in_progress(conn, number) is None:
+    if _in_progress(conn, household, number) is None:
         return None
-    episode, waiting, _ = _view(conn, number)
+    episode, waiting, _ = _view(conn, household, number)
     state = _data_state(conn, number)
     if state != "ready":
         return {"episode": episode, "data": state or "missing", "entries": []}
-    return {"episode": episode, "data": "ready", "waiting": waiting, "entries": _story_at(conn, number, episode)}
+    return {"episode": episode, "data": "ready", "waiting": waiting, "entries": _story_at(conn, household, number, episode)}

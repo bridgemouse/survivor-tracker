@@ -11,6 +11,7 @@ export const InfoIcon = () => <svg {...base}><circle cx="12" cy="12" r="9" /><pa
 export const CastIcon = () => <svg {...base}><circle cx="9" cy="8" r="3.2" /><path d="M3.5 19c.6-3.2 2.7-4.8 5.5-4.8s4.9 1.6 5.5 4.8M16 5.2a3 3 0 0 1 0 5.6M17.5 14.6c1.7.6 2.7 2 3 4.4" /></svg>;
 export const StoryIcon = () => <svg {...base}><path d="M5 4h11l3 3v13H5zM8.5 10h7M8.5 13.5h7M8.5 17h4" /></svg>;
 export const ScoresIcon = () => <svg {...base}><path d="M5 20v-9M12 20V5M19 20v-6" /></svg>;
-export const CloseIcon = () => <svg {...base}><path d="M6 6l12 12M18 6L6 18" /></svg>;
+export const PicksIcon = () => <svg {...base}><path d="M6 3h9l3 3v15H6zM9 13l2.5 2.5L15.5 11" /></svg>;
+export const CloseIcon =() => <svg {...base}><path d="M6 6l12 12M18 6L6 18" /></svg>;
 export const PrevIcon = () => <svg {...base}><path d="M15 5l-7 7 7 7" /></svg>;
 export const NextIcon = () => <svg {...base}><path d="M9 5l7 7-7 7" /></svg>;

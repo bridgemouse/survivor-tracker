@@ -1,8 +1,22 @@
 async function request(path, options) {
   const res = await fetch(path, options);
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  if (!res.ok) {
+    // The server no longer knows this device: the gate asks who it is again.
+    if (res.status === 401) window.dispatchEvent(new Event('signed-out'));
+    const error = new Error(`${res.status} ${res.statusText}`);
+    error.code = await res.json().then((body) => body.detail).catch(() => undefined);
+    throw error;
+  }
   return res.json();
 }
+
+const post = (path, body) => request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+export const getSession = () => request('/api/session');
+export const pickViewer = (id) => post('/api/session', { viewer_id: id });
+export const addViewer = (name, join) => post('/api/session', { name, join });
+export const leaveSession = () => request('/api/session', { method: 'DELETE' });
+export const removeViewer = (id) => request(`/api/viewers/${id}`, { method: 'DELETE' });
 
 export const getSeasons = () => request('/api/seasons');
 export const getSeason = (n) => request(`/api/seasons/${n}`);
@@ -22,6 +36,14 @@ export const setEpisode = (n, episode, confirm = false) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ episode, confirm }),
   });
+export const getOverallScore = () => request('/api/score');
+export const getGame = (n) => request(`/api/seasons/${n}/game`);
+const put = (path, body) => request(path, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+export const putVote = (n, body) => put(`/api/seasons/${n}/vote`, body);
+export const putResult = (n, body) => put(`/api/seasons/${n}/result`, body);
+export const putSteps = (n, body) => put(`/api/seasons/${n}/steps`, body);
+export const putFinishStep = (n, body) => put(`/api/seasons/${n}/finish-step`, body);
+export const putUndo = (n) => put(`/api/seasons/${n}/undo`, {});
 export const search = (q) => request(`/api/search?q=${encodeURIComponent(q)}`);
 export const startRefresh = () =>
   request('/api/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });

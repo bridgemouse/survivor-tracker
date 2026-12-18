@@ -45,6 +45,6 @@ def make_season(conn, number=1, status="in_progress", data="ready", events=True)
 
 def at(conn, episode, number=1):
     conn.execute(
-        "INSERT INTO episode_position (season_number, episode, updated_at) VALUES (?, ?, 'now') "
-        "ON CONFLICT(season_number) DO UPDATE SET episode = excluded.episode", (number, episode))
+        "INSERT INTO episode_position (household_id, season_number, episode, updated_at) VALUES (1, ?, ?, 'now') "
+        "ON CONFLICT(household_id, season_number) DO UPDATE SET episode = excluded.episode", (number, episode))
     conn.commit()

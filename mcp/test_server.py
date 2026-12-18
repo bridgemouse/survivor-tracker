@@ -94,3 +94,8 @@ def test_unreachable_returns_plain_error():
 def test_http_error_returns_message():
     use(lambda r: httpx.Response(404, json={"detail": "season not found"}))
     assert server.get_season(99) == {"error": "season not found"}
+
+
+def test_the_tools_speak_for_the_first_household():
+    import importlib
+    assert importlib.reload(server).client.headers["X-Household"] == "1"  # other tests swap the client

@@ -44,6 +44,15 @@ beforeEach(() => {
 });
 afterEach(() => { vi.resetAllMocks(); localStorage.clear(); });
 
+const step = (key, label, extra = {}) => ({ key, label, opened: false, locked: [], read: false, done: false, known: false, result: [], excluded: [], ...extra });
+const game = (extra = {}) => ({
+  episode: 5, data: 'ready', me: 1, members: [{ id: 1, name: 'Ann' }], official: true, open: true,
+  steps: [step('immunity', 'Immunity Challenge', { opened: true }), step('tribal', 'Tribal Council')],
+  flags: { no_reward: true, nobody_home: false, extra: [] }, votes: { immunity: {}, tribal: {} },
+  history: [], totals: { 1: 0 },
+  tribes: [{ key: 'a', name: 'Tala', color: '#e07b39', members: [{ person_key: 'a', name: 'Ann Alpha', image: null }] }], ...extra,
+});
+
 async function open(props = {}) {
   render(<ShowScreen season={season} onClose={() => {}} onChanged={() => {}} {...props} />);
   await screen.findByText('Ann');
@@ -70,10 +79,17 @@ test('says nothing about being out when nobody is', async () => {
   expect(screen.queryByText('Out of the game')).not.toBeInTheDocument();
 });
 
+// Finishing an episode asks once more before it goes ahead.
+async function finishEpisode(n) {
+  await userEvent.click(await screen.findByRole('button', { name: `Finished episode ${n}` }));
+  const ask = await screen.findByRole('alertdialog', { name: `Finish episode ${n}?` });
+  await userEvent.click(within(ask).getByRole('button', { name: `Finish episode ${n}` }));
+}
+
 test('Finished episode N saves, then shows the next roster', async () => {
   await open();
   api.getWhosWho.mockResolvedValue(roster(6, { out: [] }));
-  await userEvent.click(screen.getByRole('button', { name: 'Finished episode 5' }));
+  await finishEpisode(5);
   expect(api.setEpisode).toHaveBeenCalledWith(4, 6, false);
   expect(await screen.findByText('Episode 6')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Finished episode 6' })).toBeInTheDocument();
@@ -97,7 +113,7 @@ test('a confirmed skip is sent with confirm', async () => {
 test('a failed save keeps the screen and says what to do', async () => {
   await open();
   api.setEpisode.mockRejectedValue(new Error('500'));
-  await userEvent.click(screen.getByRole('button', { name: 'Finished episode 5' }));
+  await finishEpisode(5);
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not save the episode. Check your connection and try again.');
   expect(screen.getByText('Episode 5')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Finished episode 5' })).toBeEnabled();
@@ -106,7 +122,7 @@ test('a failed save keeps the screen and says what to do', async () => {
 test('finishing the last episode offers to mark the season watched', async () => {
   await open();
   api.setEpisode.mockResolvedValue({ episode: 5, season_complete: true });
-  await userEvent.click(screen.getByRole('button', { name: 'Finished episode 5' }));
+  await finishEpisode(5);
   expect(await screen.findByText('That was the last episode.')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Finished episode/ })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Mark season watched' }));
@@ -119,7 +135,7 @@ test('confirming marks the season watched and closes', async () => {
   await open({ onClose, onChanged });
   api.setEpisode.mockResolvedValue({ episode: 5, season_complete: true });
   api.setStatus.mockResolvedValue({ number: 4, status: 'watched' });
-  await userEvent.click(screen.getByRole('button', { name: 'Finished episode 5' }));
+  await finishEpisode(5);
   await userEvent.click(await screen.findByRole('button', { name: 'Mark season watched' }));
   await userEvent.click(screen.getByRole('button', { name: 'Read the votes' }));
   expect(api.setStatus).toHaveBeenCalledWith(4, 'watched');
@@ -131,7 +147,7 @@ test('Escape on the votes prompt cancels only the prompt', async () => {
   const onClose = vi.fn();
   await open({ onClose });
   api.setEpisode.mockResolvedValue({ episode: 5, season_complete: true });
-  await userEvent.click(screen.getByRole('button', { name: 'Finished episode 5' }));
+  await finishEpisode(5);
   await userEvent.click(await screen.findByRole('button', { name: 'Mark season watched' }));
   await userEvent.keyboard('{Escape}');
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
@@ -204,7 +220,7 @@ test('tapping outside the votes prompt cancels only the prompt', async () => {
   const onClose = vi.fn();
   await open({ onClose });
   api.setEpisode.mockResolvedValue({ episode: 5, season_complete: true });
-  await userEvent.click(screen.getByRole('button', { name: 'Finished episode 5' }));
+  await finishEpisode(5);
   await userEvent.click(await screen.findByRole('button', { name: 'Mark season watched' }));
   await userEvent.click(document.querySelector('.council-backdrop'));
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
@@ -217,7 +233,7 @@ test('announces the roster politely when the episode changes', async () => {
   const status = screen.getByRole('status');
   expect(status).toHaveTextContent('Showing episode 5. 2 players left, 1 out.');
   api.getWhosWho.mockResolvedValue(roster(6, { out: [] }));
-  await userEvent.click(screen.getByRole('button', { name: 'Finished episode 5' }));
+  await finishEpisode(5);
   await screen.findByText('Episode 6');
   expect(screen.getByRole('status')).toHaveTextContent('Showing episode 6. 2 players left, 0 out.');
 });
@@ -225,7 +241,7 @@ test('announces the roster politely when the episode changes', async () => {
 test('a roster reload that fails after a save does not claim the save failed', async () => {
   await open();
   api.getWhosWho.mockRejectedValueOnce(new Error('500'));
-  await userEvent.click(screen.getByRole('button', { name: 'Finished episode 5' }));
+  await finishEpisode(5);
   expect(await screen.findByText(/Could not load/)).toBeInTheDocument();
   expect(screen.queryByText(/Could not save/)).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Finished episode 5' })).toBeDisabled();
@@ -238,7 +254,7 @@ test('a roster reload that fails after a save does not claim the save failed', a
 test('an episode that is not available is named as such', async () => {
   await open();
   api.setEpisode.mockRejectedValue(new Error('422 Unprocessable Entity'));
-  await userEvent.click(screen.getByRole('button', { name: 'Finished episode 5' }));
+  await finishEpisode(5);
   expect(await screen.findByRole('alert')).toHaveTextContent('That episode isn’t available yet. Check the number, or update the season in settings.');
 });
 
@@ -284,7 +300,7 @@ test('finishing an episode on the Story tab reloads the story', async () => {
   api.getWhosWho.mockResolvedValue(roster(6));
   api.getStory.mockResolvedValue(story(6, [
     { episode: 5, items: [{ kind: 'exit', person: person('f', 'Rex Sloan'), how: 'quit' }] }, ...STORY_ENTRIES]));
-  await userEvent.click(screen.getByRole('button', { name: 'Finished episode 5' }));
+  await finishEpisode(5);
   expect(await screen.findByRole('heading', { name: 'Episode 5' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Rex Sloan quit' })).toBeInTheDocument();
 });
@@ -293,7 +309,7 @@ test('a story that fails to load says so on the Story tab', async () => {
   await open();
   await userEvent.click(screen.getByRole('tab', { name: 'Story' }));
   api.getStory.mockRejectedValueOnce(new Error('500'));
-  await userEvent.click(screen.getByRole('button', { name: 'Finished episode 5' }));
+  await finishEpisode(5);
   expect(await screen.findByText('Could not load the story.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Finished episode 5' })).toBeDisabled();
 });
@@ -332,16 +348,17 @@ test('the Scores tab shows the board instead of the cast', async () => {
   expect(screen.queryByRole('button', { name: 'Ann Alpha, Tala' })).not.toBeInTheDocument();
 });
 
-test('arrow keys go round all three tabs, and Home and End jump', async () => {
+test('arrow keys go round all the tabs, and Home and End jump', async () => {
+  api.getGame.mockResolvedValue(game());
   await open();
   const tab = (name) => screen.getByRole('tab', { name });
   tab('Cast').focus();
   await userEvent.keyboard('{ArrowLeft}');
-  expect(tab('Scores')).toHaveFocus();
+  expect(tab('Picks')).toHaveFocus();
   await userEvent.keyboard('{ArrowRight}');
   expect(tab('Cast')).toHaveFocus();
   await userEvent.keyboard('{End}');
-  expect(tab('Scores')).toHaveAttribute('aria-selected', 'true');
+  expect(tab('Picks')).toHaveAttribute('aria-selected', 'true');
   await userEvent.keyboard('{Home}');
   expect(tab('Cast')).toHaveAttribute('aria-selected', 'true');
 });
@@ -361,7 +378,7 @@ test('finishing an episode on the Scores tab reloads the board', async () => {
   api.getWhosWho.mockResolvedValue(roster(6));
   api.getStory.mockResolvedValue(story(6));
   api.getScores.mockResolvedValue(scores(6, [line('c', 'Cy Gamma')]));
-  await userEvent.click(screen.getByRole('button', { name: 'Finished episode 5' }));
+  await finishEpisode(5);
   expect(await screen.findByRole('button', { name: 'Cy Gamma' })).toBeInTheDocument();
 });
 
@@ -369,7 +386,7 @@ test('a board that fails to load says so on the Scores tab', async () => {
   await open();
   await toScores();
   api.getScores.mockRejectedValueOnce(new Error('500'));
-  await userEvent.click(screen.getByRole('button', { name: 'Finished episode 5' }));
+  await finishEpisode(5);
   expect(await screen.findByText('Could not load the scores.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Finished episode 5' })).toBeDisabled();
 });
@@ -469,4 +486,37 @@ test('a browser that refuses to store anything still works', async () => {
   expect(screen.getByRole('tab', { name: 'Story' })).toHaveAttribute('aria-selected', 'true');
   get.mockRestore();
   set.mockRestore();
+});
+
+test('the Picks tab holds the voting, and the episode can still be finished from it', async () => {
+  api.getGame.mockResolvedValue(game());
+  await open();
+  await userEvent.click(screen.getByRole('tab', { name: 'Picks' }));
+  expect(await screen.findByRole('button', { name: 'Lock in my vote' })).toBeInTheDocument();
+  expect(api.getGame).toHaveBeenCalledWith(4);
+  expect(screen.getByRole('tab', { name: 'Picks' })).toHaveAttribute('aria-selected', 'true');
+  expect(localStorage.getItem('survivor.tab')).toBe('picks');
+});
+
+test('finishing an episode on the Picks tab reads the votes again for the next one', async () => {
+  const read = (key, label) => step(key, label, { opened: true, read: true, locked: [1] });
+  api.getGame.mockResolvedValue(game({
+    steps: [read('immunity', 'Immunity Challenge'), read('tribal', 'Tribal Council')],
+    votes: { immunity: { 1: { kind: 'tribe', key: 'a', label: 'Tala' } }, tribal: { 1: { kind: 'person', key: 'a', label: 'Ann Alpha' } } },
+  }));
+  await open();
+  await userEvent.click(screen.getByRole('tab', { name: 'Picks' }));
+  api.getWhosWho.mockResolvedValue(roster(6, { out: [] }));
+  api.getGame.mockResolvedValue(game({ episode: 6 }));
+  await finishEpisode(5);
+  expect(await screen.findByRole('button', { name: 'Lock in my vote' })).toBeInTheDocument();
+  expect(screen.getByText('Episode 6')).toBeInTheDocument();
+});
+
+test('the Picks tab says when the season has no episode data', async () => {
+  api.getWhosWho.mockResolvedValue({ episode: 1, data: 'missing', tribes: [], out: [] });
+  render(<ShowScreen season={season} onClose={() => {}} onChanged={() => {}} />);
+  await userEvent.click(await screen.findByRole('tab', { name: 'Picks' }));
+  expect(screen.getByText('Episode data isn’t available for this season yet. Open settings and press Refresh data.')).toBeInTheDocument();
+  expect(api.getGame).not.toHaveBeenCalled();
 });

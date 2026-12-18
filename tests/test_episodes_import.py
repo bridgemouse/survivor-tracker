@@ -150,11 +150,11 @@ def test_imported_events_drive_the_roster(seeded):
     episodes.import_all(conn, DATA)
     db.set_status(conn, 1, "in_progress")
     at(conn, 3)
-    data = spoiler.whos_who(conn, 1)
+    data = spoiler.whos_who(conn, 1, 1)
     assert [m["name"] for m in data["out"]] == ["Dee Delta", "Ben Beta", "Cy Gamma"]
     assert {t["name"]: [m["name"] for m in t["members"]] for t in data["tribes"]} == {"Tala": ["Ann Alpha"]}
     at(conn, 4)
-    data = spoiler.whos_who(conn, 1)
+    data = spoiler.whos_who(conn, 1, 1)
     assert [m["name"] for m in data["out"]] == ["Dee Delta", "Ben Beta", "Cy Gamma"]
     assert [t["name"] for t in data["tribes"]] == ["Rakau"]
 

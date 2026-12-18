@@ -50,13 +50,13 @@ def ids_of(conn):
 
 
 def entries(conn):
-    return {e["episode"]: e["items"] for e in spoiler.story(conn, 1)["entries"]}
+    return {e["episode"]: e["items"] for e in spoiler.story(conn, 1, 1)["entries"]}
 
 
 @pytest.mark.parametrize("position, shown", [(1, []), (2, []), (3, [2]), (4, [3, 2]), (6, [5, 4, 3, 2])])
 def test_entries_stop_before_the_saved_episode(season, position, shown):
     at(season, position)
-    assert [e["episode"] for e in spoiler.story(season, 1)["entries"]] == shown
+    assert [e["episode"] for e in spoiler.story(season, 1, 1)["entries"]] == shown
 
 
 def test_each_kind_of_item(season):
@@ -105,35 +105,35 @@ def test_someone_who_never_leaves_is_never_an_exit(season):
 
 def test_nothing_from_the_saved_episode_or_later_is_sent(season):
     at(season, 4)
-    text = json.dumps(spoiler.story(season, 1))
+    text = json.dumps(spoiler.story(season, 1, 1))
     assert "Rakau" not in text  # the merge is in episode 5
     assert "Eli" not in text  # his move is in episode 4
 
 
 def test_no_outcome_fields_are_sent(season):
     at(season, 6)
-    text = json.dumps(spoiler.story(season, 1)).lower()
+    text = json.dumps(spoiler.story(season, 1, 1)).lower()
     assert not any(word in text for word in FORBIDDEN)
 
 
 def test_missing_or_incomplete_data_gives_no_entries(conn):
     make_season(conn, data="incomplete")
-    assert spoiler.story(conn, 1) == {"episode": 1, "data": "incomplete", "entries": []}
+    assert spoiler.story(conn, 1, 1) == {"episode": 1, "data": "incomplete", "entries": []}
 
 
 def test_no_episode_data_at_all_reads_as_missing(conn):
     make_season(conn, data=None)
-    assert spoiler.story(conn, 1) == {"episode": 1, "data": "missing", "entries": []}
+    assert spoiler.story(conn, 1, 1) == {"episode": 1, "data": "missing", "entries": []}
 
 
 def test_an_unknown_season_is_none(conn):
-    assert spoiler.story(conn, 9) is None
+    assert spoiler.story(conn, 1, 9) is None
 
 
 def test_a_season_not_in_progress_is_refused(conn):
     make_season(conn, status="watched")
     with pytest.raises(spoiler.EpisodeError) as refused:
-        spoiler.story(conn, 1)
+        spoiler.story(conn, 1, 1)
     assert refused.value.code == "not_in_progress"
 
 
@@ -186,7 +186,7 @@ def test_wins_from_the_saved_episode_or_later_are_not_sent(season):
     solo(season, 4, "immunity", ids_of(season)["Eli Eps"])
     season.commit()
     at(season, 3)
-    text = json.dumps(spoiler.story(season, 1))
+    text = json.dumps(spoiler.story(season, 1, 1))
     assert "Rakau" not in text and "Eli" not in text
 
 

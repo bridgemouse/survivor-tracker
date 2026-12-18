@@ -1,11 +1,15 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { getRoads, getSeasons } from './api';
 import { applyFilters, byEra, DEFAULT_FILTERS } from './filters';
 import { SeasonNav } from './nav';
+import { Session } from './session';
 import title from './assets/title.webp';
 import AllSeasons from './components/AllSeasons';
+import HouseholdScore from './components/HouseholdScore';
 import ListControls from './components/ListControls';
 import FilterPanel from './components/FilterPanel';
+import BioSheet from './components/BioSheet';
 import SearchBox from './components/SearchBox';
 import SeasonCard from './components/SeasonCard';
 import { CloseIcon, GearIcon, SearchIcon } from './components/icons';
@@ -19,6 +23,7 @@ import SeasonTrail from './components/SeasonTrail';
 
 export default function App() {
   const [seasons, setSeasons] = useState([]);
+  const { viewer } = useContext(Session);
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [expanded, setExpanded] = useSeasonHash();
   const arrived = useRef(expanded); // the card the address named when the app loaded
@@ -28,6 +33,7 @@ export default function App() {
   const [roads, setRoads] = useState([]);
   const [filtering, setFiltering] = useState(false);
   const [searching, setSearching] = useState(false);
+  const [bio, setBio] = useState(null); // a search result opened as a bio: { person, season, trigger }
   const [searchClosing, setSearchClosing] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const searchButton = useRef(null);
@@ -83,6 +89,16 @@ export default function App() {
     setTimeout(() => document.getElementById(`season-${number}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 50);
   }
 
+  // A result opens its bio on the season it was found in, as if tapped in that season's cast.
+  function openBio(result, trigger) {
+    const others = result.watched_seasons.map((s) => s.number).filter((n) => n !== result.bio_season.number);
+    setBio({
+      person: { ...result, other_watched_seasons: others },
+      season: result.bio_season,
+      trigger,
+    });
+  }
+
   function closeSearch() {
     setSearchClosing(true);
     searchButton.current?.focus();
@@ -104,7 +120,7 @@ export default function App() {
       <header ref={top}>
         <div className={searchOpen ? 'masthead searching' : 'masthead'}>
           <h1><img src={title} alt="Survivor Tracker" width="1080" height="122" /></h1>
-          {searching && <SearchBox onJump={jump} onClose={closeSearch} closing={searchClosing} onClosed={searchClosed} />}
+          {searching && <SearchBox onJump={jump} onOpenBio={openBio} onClose={closeSearch} closing={searchClosing} onClosed={searchClosed} />}
           <button ref={searchButton} className="icon-btn search-toggle" aria-label="Search castaways" aria-expanded={searchOpen} onClick={toggleSearch}>
             {searchOpen ? <CloseIcon /> : <SearchIcon />}
           </button>
@@ -112,10 +128,11 @@ export default function App() {
         </div>
         <SeasonTrail seasons={seasons} onOpen={() => setBrowsing(true)} />
         <NowWatching seasons={seasons} stamp={stamp} onOpen={route.opened} />
+        <HouseholdScore stamp={stamp} />
       </header>
       <ListControls filters={filters} roads={roads} onChange={setFilters} onOpenFilters={() => setFiltering(true)} />
       {error && <p className="error">Could not load seasons: {error}</p>}
-      {!error && seasons.length === 0 && <p className="muted">No data yet. Open settings and press Refresh data.</p>}
+      {!error && seasons.length === 0 && <p className="muted">{viewer && !viewer.admin ? 'No data yet. Ask whoever runs this app to refresh it.' : 'No data yet. Open settings and press Refresh data.'}</p>}
       <ul className="seasons">
         {byEra(visible).map((era) => (
           <Fragment key={era.name}>
@@ -140,6 +157,10 @@ export default function App() {
       {showing && (
         <ShowScreen key={showing.number} season={{ number: showing.number, title: showing.title }}
           onClose={closeRoute} onChanged={load} />
+      )}
+      {bio && createPortal(
+        <BioSheet person={bio.person} season={bio.season} returnFocusTo={bio.trigger} onClose={() => setBio(null)} />,
+        document.body,
       )}
       {browsing && <AllSeasons seasons={seasons} onPick={jump} onClose={closeAll} />}
       {settings && <SettingsDrawer seasons={seasons} onClose={closeSettings} onDataChanged={reload} />}

@@ -4,11 +4,13 @@ import { getScores, getStory, getWhosWho, setEpisode, setStatus } from '../api';
 import useDialog from '../useDialog';
 import useWakeLock from '../useWakeLock';
 import BioSheet from './BioSheet';
+import ConfirmFinish from './ConfirmFinish';
 import ConfirmVotes from './ConfirmVotes';
 import EpisodeBar from './EpisodeBar';
+import PicksPanel from './PicksPanel';
 import ScoreTable from './ScoreTable';
 import StoryList from './StoryList';
-import { CastIcon, PrevIcon, ScoresIcon, StoryIcon } from './icons';
+import { CastIcon, PicksIcon, PrevIcon, ScoresIcon, StoryIcon } from './icons';
 
 function Face({ person, out, onSelect }) {
   const label = out
@@ -27,7 +29,7 @@ function Face({ person, out, onSelect }) {
   );
 }
 
-const TABS = [['cast', 'Cast', CastIcon], ['story', 'Story', StoryIcon], ['scores', 'Scores', ScoresIcon]];
+const TABS = [['cast', 'Cast', CastIcon], ['story', 'Story', StoryIcon], ['scores', 'Scores', ScoresIcon], ['picks', 'Picks', PicksIcon]];
 const TAB_KEY = 'survivor.tab';
 
 // The tab last used on this device. Storage can be refused (private windows), so it is only a convenience.
@@ -43,6 +45,7 @@ const LOAD_ERROR = {
   cast: 'Could not load who’s who.',
   story: 'Could not load the story.',
   scores: 'Could not load the scores.',
+  picks: 'Could not load who’s who.',
 };
 
 const NOTICES = {
@@ -57,6 +60,7 @@ export default function ShowScreen({ season, onClose, onChanged }) {
   const [problem, setProblem] = useState(null);
   const [complete, setComplete] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [confirming, setConfirming] = useState(false); // sure about finishing the episode?
   const [selected, setSelected] = useState(null);
   const [story, setStory] = useState(null);
   const [tab, setShownTab] = useState(savedTab);
@@ -66,7 +70,7 @@ export default function ShowScreen({ season, onClose, onChanged }) {
   };
   const [board, setBoard] = useState(null);
 
-  const close = useCallback(() => { if (!selected && !asking) onClose(); }, [selected, asking, onClose]);
+  const close = useCallback(() => { if (!selected && !asking && !confirming) onClose(); }, [selected, asking, confirming, onClose]);
   const ref = useDialog(close);
   useWakeLock();
 
@@ -146,6 +150,22 @@ export default function ShowScreen({ season, onClose, onChanged }) {
     document.getElementById(`who-tab-${next}`)?.focus();
   };
 
+  const finish = (
+    <>
+      {problem && <p className="error" role="alert">{problem}</p>}
+      {complete ? (
+        <>
+          <p>That was the last episode.</p>
+          <button className="finish" onClick={() => setAsking(true)}>Mark season watched</button>
+        </>
+      ) : (
+        <button className="finish" disabled={!ready || busy || failed} onClick={() => setConfirming(true)}>
+          Finished episode {data?.episode ?? ''}
+        </button>
+      )}
+    </>
+  );
+
   return (
     <div className="show" role="dialog" aria-modal="true" aria-label={season.title} tabIndex={-1} ref={ref}>
       <header className="show-head">
@@ -159,9 +179,16 @@ export default function ShowScreen({ season, onClose, onChanged }) {
           {tab === 'cast' && `Showing episode ${data.episode}. ${data.tribes.reduce((n, t) => n + t.members.length, 0)} players left, ${data.out.length} out.`}
           {tab === 'story' && `Showing episode ${data.episode}. ${storyCount} ${storyCount === 1 ? 'episode' : 'episodes'} in the story.`}
           {tab === 'scores' && `Showing episode ${data.episode}. Scores for ${board?.players?.length ?? 0} players.`}
+          {tab === 'picks' && `Showing episode ${data.episode}. Votes and the household score.`}
           {missing && ` ${missing} results aren’t in yet.`}
         </p>
       )}
+      {ready && tab === 'picks' ? (
+        <div className="picks-panel" role="tabpanel" id="who-panel" aria-labelledby="who-tab-picks">
+          <PicksPanel season={season.number} episode={data.episode} finish={finish} onMoved={load} />
+        </div>
+      ) : (
+        <>
       <div
         className="panel-body who-scroll show-body"
         {...(data ? { role: 'tabpanel', id: 'who-panel', 'aria-labelledby': `who-tab-${tab}` } : {})}
@@ -215,18 +242,10 @@ export default function ShowScreen({ season, onClose, onChanged }) {
         )}
       </div>
       <div className="panel-foot who-foot">
-        {problem && <p className="error" role="alert">{problem}</p>}
-        {complete ? (
-          <>
-            <p>That was the last episode.</p>
-            <button className="finish" onClick={() => setAsking(true)}>Mark season watched</button>
-          </>
-        ) : (
-          <button className="finish" disabled={!ready || busy || failed} onClick={() => go(data.episode + 1)}>
-            Finished episode {data?.episode ?? ''}
-          </button>
-        )}
+        {finish}
       </div>
+        </>
+      )}
       {data && (
         <div className="show-tabs" role="tablist" aria-label={`${season.title} view`} onKeyDown={onTabKey}>
           {TABS.map(([id, label, Icon]) => (
@@ -246,6 +265,7 @@ export default function ShowScreen({ season, onClose, onChanged }) {
         </div>
       )}
       {asking && <ConfirmVotes onCancel={() => setAsking(false)} onConfirm={markWatched} />}
+      {confirming && <ConfirmFinish episode={data?.episode} onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); go(data.episode + 1); }} />}
       {/* Rendered on <body> so styles from this screen cannot reach the sheet. */}
       {sheetPerson && createPortal(
         <BioSheet

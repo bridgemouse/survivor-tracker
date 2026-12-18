@@ -7,6 +7,12 @@ async function openShow(page) {
   return page.getByRole('dialog', { name: 'Coral Reach', exact: true });
 }
 
+// Finishing an episode asks once more before it goes ahead.
+async function finishEpisode(page, dialog, n) {
+  await dialog.getByRole('button', { name: `Finished episode ${n}` }).click();
+  await page.getByRole('alertdialog', { name: `Finish episode ${n}?` }).getByRole('button', { name: `Finish episode ${n}` }).click();
+}
+
 test('who’s who: finish episodes, step back, skip ahead, finish the season', async ({ page }) => {
   const dialog = await openShow(page);
 
@@ -17,7 +23,7 @@ test('who’s who: finish episodes, step back, skip ahead, finish the season', a
   await expect(dialog.getByRole('button', { name: 'Ina Joss, Tala' })).toBeVisible();
 
   // Finishing episode 1 shows who left in it
-  await dialog.getByRole('button', { name: 'Finished episode 1' }).click();
+  await finishEpisode(page, dialog, 1);
   await expect(dialog.getByText('Episode 2', { exact: true })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Ina Joss, out in episode 1' })).toBeVisible();
   await expect(dialog.getByText('Ep 1', { exact: true })).toBeVisible();
@@ -34,7 +40,7 @@ test('who’s who: finish episodes, step back, skip ahead, finish the season', a
   await dialog.getByRole('button', { name: 'Show episode 3' }).click();
   await expect(dialog.getByText('Episode 3', { exact: true })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Gia Hart, Tala' })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Finished episode 3' }).click();
+  await finishEpisode(page, dialog, 3);
   await expect(dialog.getByRole('button', { name: 'Gia Hart, Moku' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Pru Quill, out in episode 3' })).toBeVisible();
 
@@ -49,8 +55,8 @@ test('who’s who: finish episodes, step back, skip ahead, finish the season', a
   await expect(dialog).toBeVisible();
 
   // Finish the season
-  await dialog.getByRole('button', { name: 'Finished episode 4' }).click();
-  await dialog.getByRole('button', { name: 'Finished episode 5' }).click();
+  await finishEpisode(page, dialog, 4);
+  await finishEpisode(page, dialog, 5);
   await expect(dialog.getByText('That was the last episode.')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Mark season watched' })).toBeVisible();
 });

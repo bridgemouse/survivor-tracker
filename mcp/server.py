@@ -8,8 +8,10 @@ import os
 import httpx
 from fastmcp import FastMCP
 
+# The tools have no cookie. This header speaks for the first household, the owner's.
 client = httpx.Client(
-    base_url=os.environ.get("SURVIVOR_API_URL", "http://localhost:8200"), timeout=30
+    base_url=os.environ.get("SURVIVOR_API_URL", "http://localhost:8200"), timeout=30,
+    headers={"X-Household": "1"},
 )
 
 

@@ -2,6 +2,8 @@ import pytest
 from episode_helpers import make_season
 from fastapi.testclient import TestClient
 
+from conftest import OWNER
+
 from survivor_tracker import api, db
 
 
@@ -11,7 +13,7 @@ def build(tmp_path, **season_args):
     db.init(conn)
     make_season(conn, **season_args)
     conn.close()
-    return TestClient(api.create_app(db_path, tmp_path / "images", runner=lambda: {}))
+    return TestClient(api.create_app(db_path, tmp_path / "images", runner=lambda: {}), headers=OWNER)
 
 
 @pytest.fixture

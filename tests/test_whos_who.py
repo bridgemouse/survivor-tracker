@@ -9,7 +9,7 @@ FORBIDDEN = ("finish_position", "is_winner", "placement", "winner")
 
 
 def roster(conn):
-    data = spoiler.whos_who(conn, 1)
+    data = spoiler.whos_who(conn, 1, 1)
     tribes = {t["name"]: [m["name"] for m in t["members"]] for t in data["tribes"]}
     out = {m["name"]: m["left_episode"] for m in data["out"]}
     return tribes, out
@@ -57,7 +57,7 @@ def test_a_tribe_change_shows_from_the_episode_after(season):
 
 def test_out_list_is_in_order_of_leaving(season):
     at(season, 5)
-    data = spoiler.whos_who(season, 1)
+    data = spoiler.whos_who(season, 1, 1)
     assert [m["name"] for m in data["out"]] == ["Ben Beta", "Cy Gamma"]
 
 
@@ -71,40 +71,40 @@ def test_no_episode_at_or_after_the_position_shows(season):
 
 def test_payload_has_no_outcome_fields(season):
     at(season, 3)
-    blob = json.dumps(spoiler.whos_who(season, 1)).lower()
+    blob = json.dumps(spoiler.whos_who(season, 1, 1)).lower()
     assert not any(word in blob for word in FORBIDDEN)
 
 
 def test_member_shape_matches_the_cast(season):
-    member = spoiler.whos_who(season, 1)["tribes"][0]["members"][0]
+    member = spoiler.whos_who(season, 1, 1)["tribes"][0]["members"][0]
     assert {"person_key", "name", "age", "image", "tribe", "other_watched_seasons"} <= set(member)
 
 
 def test_a_season_that_is_not_in_progress_is_refused(conn):
     make_season(conn, status="unwatched")
     with pytest.raises(spoiler.EpisodeError) as err:
-        spoiler.whos_who(conn, 1)
+        spoiler.whos_who(conn, 1, 1)
     assert err.value.code == "not_in_progress"
 
 
 def test_a_watched_season_is_refused(conn):
     make_season(conn, status="watched")
     with pytest.raises(spoiler.EpisodeError):
-        spoiler.whos_who(conn, 1)
+        spoiler.whos_who(conn, 1, 1)
 
 
 def test_unknown_season_is_none(conn):
-    assert spoiler.whos_who(conn, 9) is None
+    assert spoiler.whos_who(conn, 1, 9) is None
 
 
 def test_missing_data_gives_an_empty_roster(conn):
     make_season(conn, data=None, events=False)
-    assert spoiler.whos_who(conn, 1) == {"episode": 1, "data": "missing", "tribes": [], "out": []}
+    assert spoiler.whos_who(conn, 1, 1) == {"episode": 1, "data": "missing", "tribes": [], "out": []}
 
 
 def test_incomplete_data_gives_an_empty_roster(conn):
     make_season(conn, data="incomplete")
-    data = spoiler.whos_who(conn, 1)
+    data = spoiler.whos_who(conn, 1, 1)
     assert data["data"] == "incomplete" and data["tribes"] == [] and data["out"] == []
 
 
@@ -112,7 +112,7 @@ def test_no_saved_position_means_episode_one(conn):
     make_season(conn)
     conn.execute("DELETE FROM episode_position")
     conn.commit()
-    assert spoiler.whos_who(conn, 1)["episode"] == 1
+    assert spoiler.whos_who(conn, 1, 1)["episode"] == 1
 
 
 def stored(conn):
@@ -120,47 +120,47 @@ def stored(conn):
 
 
 def test_forward_one_is_free(season):
-    assert spoiler.set_episode(season, 1, 2) == {"episode": 2, "season_complete": False}
+    assert spoiler.set_episode(season, 1, 1, 2) == {"episode": 2, "season_complete": False}
     assert stored(season) == 2
 
 
 def test_back_any_distance_is_free(season):
     at(season, 5)
-    assert spoiler.set_episode(season, 1, 1)["episode"] == 1
+    assert spoiler.set_episode(season, 1, 1, 1)["episode"] == 1
 
 
 def test_skipping_ahead_needs_confirmation(season):
     with pytest.raises(spoiler.EpisodeError) as err:
-        spoiler.set_episode(season, 1, 4)
+        spoiler.set_episode(season, 1, 1, 4)
     assert err.value.code == "confirm_required"
     assert stored(season) == 1
-    assert spoiler.set_episode(season, 1, 4, confirm=True)["episode"] == 4
+    assert spoiler.set_episode(season, 1, 1, 4, confirm=True)["episode"] == 4
 
 
 def test_an_episode_that_does_not_exist_is_refused(season):
     for bad in (0, -1, 8):
         with pytest.raises(spoiler.EpisodeError) as err:
-            spoiler.set_episode(season, 1, bad, confirm=True)
+            spoiler.set_episode(season, 1, 1, bad, confirm=True)
         assert err.value.code == "no_such_episode"
 
 
 def test_finishing_the_last_episode_completes_the_season_and_stays_on_it(season):
     at(season, 6)
-    assert spoiler.set_episode(season, 1, 7) == {"episode": 6, "season_complete": True}
+    assert spoiler.set_episode(season, 1, 1, 7) == {"episode": 6, "season_complete": True}
     assert stored(season) == 6
 
 
 def test_skipping_to_the_end_needs_confirmation_and_lands_on_the_last_episode(season):
     with pytest.raises(spoiler.EpisodeError):
-        spoiler.set_episode(season, 1, 7)
-    assert spoiler.set_episode(season, 1, 7, confirm=True) == {"episode": 6, "season_complete": True}
+        spoiler.set_episode(season, 1, 1, 7)
+    assert spoiler.set_episode(season, 1, 1, 7, confirm=True) == {"episode": 6, "season_complete": True}
     assert stored(season) == 6
 
 
 def test_set_episode_refuses_a_season_that_is_not_in_progress(conn):
     make_season(conn, status="unwatched")
     with pytest.raises(spoiler.EpisodeError) as err:
-        spoiler.set_episode(conn, 1, 2)
+        spoiler.set_episode(conn, 1, 1, 2)
     assert err.value.code == "not_in_progress"
 
 
@@ -169,12 +169,12 @@ def test_set_episode_refuses_without_episode_data(conn):
     conn.execute("DELETE FROM episodes")
     conn.commit()
     with pytest.raises(spoiler.EpisodeError) as err:
-        spoiler.set_episode(conn, 1, 2)
+        spoiler.set_episode(conn, 1, 1, 2)
     assert err.value.code == "no_episode_data"
 
 
 def test_set_episode_unknown_season_is_none(conn):
-    assert spoiler.set_episode(conn, 9, 2) is None
+    assert spoiler.set_episode(conn, 1, 9, 2) is None
 
 
 @pytest.mark.parametrize("read", ["whos_who", "story", "scores"])
@@ -183,7 +183,7 @@ def test_a_locked_season_is_refused_even_while_being_watched(conn, read):
     conn.execute("UPDATE seasons SET cast_reveals_winners = 1 WHERE number = 1")
     conn.commit()
     with pytest.raises(spoiler.EpisodeError) as refused:
-        getattr(spoiler, read)(conn, 1)
+        getattr(spoiler, read)(conn, 1, 1)
     assert refused.value.code == "locked"
     with pytest.raises(spoiler.EpisodeError):
-        spoiler.set_episode(conn, 1, 2)
+        spoiler.set_episode(conn, 1, 1, 2)

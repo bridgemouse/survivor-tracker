@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from survivor_tracker import api, db, scrape
-from conftest import FakeWiki, META
+from conftest import OWNER, FakeWiki, META
 
 FORBIDDEN = ("finish_position", "is_winner", "placement", "winner")
 
@@ -23,7 +23,7 @@ def client(tmp_path):
     scrape.run(conn, FakeWiki(), META, tmp_path / "images", min_cast=3)
     conn.close()
     app = api.create_app(db_path, tmp_path / "images", runner=lambda: {"seasons": 2, "people": 0, "images": 0})
-    return TestClient(app)
+    return TestClient(app, headers=OWNER)
 
 
 def test_list_seasons_and_filters(client):
@@ -88,7 +88,7 @@ def test_refresh_status_endpoint_does_not_leak_wiki_error_text(tmp_path):
 
     def boom():
         raise err
-    c = TestClient(api.create_app(db_path, tmp_path / "images", runner=boom))
+    c = TestClient(api.create_app(db_path, tmp_path / "images", runner=boom), headers=OWNER)
     assert c.post("/api/refresh", json={}).status_code == 202
     for _ in range(200):
         body = c.get("/api/refresh/status")
@@ -108,7 +108,7 @@ def test_default_runner_wires_progress_into_status(tmp_path, monkeypatch):
         gate.wait(5)
         return {"seasons": 12, "people": 0, "images": 0}
     monkeypatch.setattr(api.scrape, "run_default", fake_run_default)
-    c = TestClient(api.create_app(tmp_path / "t.db", tmp_path / "images"))
+    c = TestClient(api.create_app(tmp_path / "t.db", tmp_path / "images"), headers=OWNER)
     assert c.post("/api/refresh", json={}).status_code == 202
     for _ in range(200):
         body = c.get("/api/refresh/status").json()
@@ -144,7 +144,7 @@ def bio_client(tmp_path):
     db.init(conn)
     scrape.run(conn, FakeWiki(), META, tmp_path / "images", min_cast=3)
     conn.close()
-    return TestClient(api.create_app(db_path, tmp_path / "images", runner=lambda: {}, wiki=BioWiki()))
+    return TestClient(api.create_app(db_path, tmp_path / "images", runner=lambda: {}, wiki=BioWiki()), headers=OWNER)
 
 
 def season1_key(client, name):
@@ -190,7 +190,7 @@ def test_bio_route_survives_wiki_failure(tmp_path):
     db.init(conn)
     scrape.run(conn, FakeWiki(), META, tmp_path / "images", min_cast=3)
     conn.close()
-    client = TestClient(api.create_app(db_path, tmp_path / "images", runner=lambda: {}, wiki=BioWiki(fail=True)))
+    client = TestClient(api.create_app(db_path, tmp_path / "images", runner=lambda: {}, wiki=BioWiki(fail=True)), headers=OWNER)
     key = season1_key(client, "Alice")
     body = client.get(f"/api/people/{key}/bio?season=1").json()
     assert body["bio"]["available"] is False and body["facts"]["age_when_aired"] == 30
@@ -211,7 +211,7 @@ def test_security_headers_and_no_public_api_docs(client):
 
 
 def current_client(tmp_path, runner):
-    return TestClient(api.create_app(tmp_path / "c.db", tmp_path / "images", current_runner=runner))
+    return TestClient(api.create_app(tmp_path / "c.db", tmp_path / "images", current_runner=runner), headers=OWNER)
 
 
 def test_updating_the_current_season_runs_the_forced_update(tmp_path):
@@ -246,4 +246,4 @@ def test_the_daily_check_does_nothing_on_an_empty_install(tmp_path):
     app = api.create_app(tmp_path / "c.db", tmp_path / "images", current_runner=lambda force: forced.append(force) or {})
     app.state.check_current()
     time.sleep(0.05)
-    assert forced == [] and TestClient(app).get("/api/refresh/status").json()["state"] == "idle"
+    assert forced == [] and TestClient(app, headers=OWNER).get("/api/refresh/status").json()["state"] == "idle"

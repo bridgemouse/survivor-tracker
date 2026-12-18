@@ -3,6 +3,102 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 STATUSES = ("unwatched", "in_progress", "watched")
+FIRST_HOUSEHOLD = 1  # takes over a list kept before there were households, and looks after the data
+
+# Kept apart from SCHEMA: an older database has these two without a household, and init rebuilds them.
+WATCH_STATUS = """CREATE TABLE IF NOT EXISTS watch_status (
+  household_id INTEGER NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+  season_number INTEGER NOT NULL REFERENCES seasons(number) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'unwatched' CHECK (status IN ('unwatched','in_progress','watched')),
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (household_id, season_number)
+)"""
+EPISODE_POSITION = """CREATE TABLE IF NOT EXISTS episode_position (
+  household_id INTEGER NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+  season_number INTEGER NOT NULL REFERENCES seasons(number) ON DELETE CASCADE,
+  episode INTEGER NOT NULL CHECK (episode >= 1),
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (household_id, season_number)
+)"""
+# AUTOINCREMENT: a removed person's cookie must never come to mean someone else.
+HOUSEHOLDS = """
+CREATE TABLE IF NOT EXISTS households (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS viewers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  household_id INTEGER NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  created_at TEXT NOT NULL
+);
+-- The voting game. A vote goes with its person and the step it was for; tapped results and the
+-- curveball switches go with their household.
+CREATE TABLE IF NOT EXISTS votes (
+  viewer_id INTEGER NOT NULL REFERENCES viewers(id) ON DELETE CASCADE,
+  season_number INTEGER NOT NULL REFERENCES seasons(number) ON DELETE CASCADE,
+  episode INTEGER NOT NULL,
+  step TEXT NOT NULL,
+  tribe_key TEXT,
+  person_id INTEGER REFERENCES appearances(id) ON DELETE CASCADE,
+  updated_at TEXT NOT NULL,
+  CHECK ((tribe_key IS NULL) != (person_id IS NULL)),
+  PRIMARY KEY (viewer_id, season_number, episode, step)
+);
+CREATE TABLE IF NOT EXISTS game_episodes (
+  household_id INTEGER NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+  season_number INTEGER NOT NULL REFERENCES seasons(number) ON DELETE CASCADE,
+  episode INTEGER NOT NULL,
+  no_reward INTEGER NOT NULL DEFAULT 0,
+  nobody_home INTEGER NOT NULL DEFAULT 0,
+  extra TEXT NOT NULL DEFAULT '',
+  opened TEXT NOT NULL DEFAULT 'reward',
+  PRIMARY KEY (household_id, season_number, episode)
+);
+CREATE TABLE IF NOT EXISTS manual_episodes (
+  household_id INTEGER NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+  season_number INTEGER NOT NULL REFERENCES seasons(number) ON DELETE CASCADE,
+  episode INTEGER NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (household_id, season_number, episode)
+);
+CREATE TABLE IF NOT EXISTS manual_results (
+  household_id INTEGER NOT NULL,
+  season_number INTEGER NOT NULL,
+  episode INTEGER NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('reward','immunity','exit','winner')),
+  tribe_key TEXT,
+  appearance_id INTEGER REFERENCES appearances(id) ON DELETE CASCADE,
+  CHECK ((tribe_key IS NULL) != (appearance_id IS NULL)),
+  FOREIGN KEY (household_id, season_number, episode)
+    REFERENCES manual_episodes (household_id, season_number, episode) ON DELETE CASCADE
+);
+-- The furthest episode a household has been at. Stepping back must not reopen voting.
+CREATE TABLE IF NOT EXISTS episode_reached (
+  household_id INTEGER NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+  season_number INTEGER NOT NULL REFERENCES seasons(number) ON DELETE CASCADE,
+  episode INTEGER NOT NULL,
+  undone INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (household_id, season_number)
+);
+-- A step the household has finished, and what it typed in for it when the data did not have the result.
+CREATE TABLE IF NOT EXISTS step_done (
+  household_id INTEGER NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+  season_number INTEGER NOT NULL REFERENCES seasons(number) ON DELETE CASCADE,
+  episode INTEGER NOT NULL,
+  step TEXT NOT NULL,
+  PRIMARY KEY (household_id, season_number, episode, step)
+);
+CREATE TABLE IF NOT EXISTS step_results (
+  household_id INTEGER NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+  season_number INTEGER NOT NULL REFERENCES seasons(number) ON DELETE CASCADE,
+  episode INTEGER NOT NULL,
+  step TEXT NOT NULL,
+  tribe_key TEXT,
+  appearance_id INTEGER REFERENCES appearances(id) ON DELETE CASCADE,
+  CHECK ((tribe_key IS NULL) != (appearance_id IS NULL))
+);
+"""
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS seasons (
@@ -12,11 +108,6 @@ CREATE TABLE IF NOT EXISTS seasons (
   location TEXT,
   themes TEXT NOT NULL DEFAULT '[]',
   cast_reveals_winners INTEGER NOT NULL DEFAULT 0
-);
-CREATE TABLE IF NOT EXISTS watch_status (
-  season_number INTEGER PRIMARY KEY REFERENCES seasons(number) ON DELETE CASCADE,
-  status TEXT NOT NULL DEFAULT 'unwatched' CHECK (status IN ('unwatched','in_progress','watched')),
-  updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS people (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -79,11 +170,6 @@ CREATE TABLE IF NOT EXISTS tribe_events (
   merged INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (appearance_id, episode)
 );
-CREATE TABLE IF NOT EXISTS episode_position (
-  season_number INTEGER PRIMARY KEY REFERENCES seasons(number) ON DELETE CASCADE,
-  episode INTEGER NOT NULL CHECK (episode >= 1),
-  updated_at TEXT NOT NULL
-);
 CREATE TABLE IF NOT EXISTS episode_data_status (
   season_number INTEGER PRIMARY KEY REFERENCES seasons(number) ON DELETE CASCADE,
   state TEXT NOT NULL CHECK (state IN ('ready','incomplete')),
@@ -133,40 +219,132 @@ NEW_COLUMNS = (
     ("tribe_events", "merged", "INTEGER NOT NULL DEFAULT 0"),
     ("episode_data_status", "tallied", "INTEGER NOT NULL DEFAULT 0"),
     ("episode_data_status", "complete", "INTEGER"),
+    ("episode_reached", "undone", "INTEGER NOT NULL DEFAULT 0"),
 )
 
 
+def _without_household(conn):
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(watch_status)")}
+    return bool(columns) and "household_id" not in columns
+
+
+def _claim_name(wanted):
+    """Create an empty file that no one else has: an earlier copy is never written over."""
+    path, n = wanted, 1
+    while True:
+        try:
+            open(path, "xb").close()
+            return path
+        except FileExistsError:
+            n += 1
+            path = f"{wanted}-{n}"
+
+
+def _move_to_households(conn):
+    """Give a list kept before there were households to the first one. All of it moves, or none."""
+    path = conn.execute("PRAGMA database_list").fetchone()["file"]
+    copy = sqlite3.connect(_claim_name(path + ".before-households"))
+    try:
+        conn.backup(copy)
+    finally:
+        copy.close()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        if _without_household(conn):  # another process may have moved it while this one waited
+            for table, create, columns in (
+                    ("watch_status", WATCH_STATUS, "season_number, status, updated_at"),
+                    ("episode_position", EPISODE_POSITION, "season_number, episode, updated_at")):
+                conn.execute(f"ALTER TABLE {table} RENAME TO {table}_old")
+                conn.execute(create)
+                conn.execute(f"INSERT INTO {table} (household_id, {columns}) "
+                             f"SELECT {FIRST_HOUSEHOLD}, {columns} FROM {table}_old")
+                conn.execute(f"DROP TABLE {table}_old")
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+
+
+def _update_game_tables(conn):
+    """The game as first shipped had one vote of two calls and no reward results: carry that over."""
+    manual = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'manual_results'").fetchone()
+    if manual and "'winner'" not in manual["sql"]:  # the Sole Survivor can be typed in too
+        kept = conn.execute("SELECT * FROM manual_results").fetchall()
+        conn.execute("DROP TABLE manual_results")
+        conn.executescript(HOUSEHOLDS)
+        conn.executemany("INSERT INTO manual_results VALUES (?, ?, ?, ?, ?, ?)", [tuple(r) for r in kept])
+    # Steps beyond the first four (more challenges, fire-making, the final) are allowed.
+    voted = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'votes'").fetchone()
+    if voted and "step IN" in voted["sql"]:
+        conn.execute("ALTER TABLE votes RENAME TO votes_old")
+        conn.executescript(HOUSEHOLDS)
+        conn.execute("INSERT INTO votes SELECT * FROM votes_old")
+        conn.execute("DROP TABLE votes_old")
+    # The second Tribal Council switch became an added step; the steps added so far are listed in `extra`.
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(game_episodes)")}
+    if "extra" not in columns:
+        conn.execute("ALTER TABLE game_episodes ADD COLUMN extra TEXT NOT NULL DEFAULT ''")
+        if "second_vote" in columns:
+            conn.execute("UPDATE game_episodes SET extra = 'tribal2' WHERE second_vote = 1")
+    # The Reward Challenge became the first step of every episode: an episode played without one stays without.
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(game_episodes)")}
+    if "no_reward" not in columns:
+        conn.execute("ALTER TABLE game_episodes ADD COLUMN no_reward INTEGER NOT NULL DEFAULT 0")
+        if "reward" in columns:
+            conn.execute("UPDATE game_episodes SET no_reward = 1 WHERE reward = 0")
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'picks'").fetchone():
+        conn.execute("INSERT OR IGNORE INTO votes SELECT viewer_id, season_number, episode, 'immunity', tribe_key, "
+                     "immunity_id, updated_at FROM picks")
+        conn.execute("INSERT OR IGNORE INTO votes SELECT viewer_id, season_number, episode, 'tribal', NULL, "
+                     "exit_id, updated_at FROM picks")
+        # The Tribal Council vote must sit on a step that is open
+        conn.execute("INSERT OR IGNORE INTO game_episodes (household_id, season_number, episode, no_reward, opened) "
+                     "SELECT DISTINCT v.household_id, p.season_number, p.episode, 1, 'immunity,tribal' "
+                     "FROM picks p JOIN viewers v ON v.id = p.viewer_id")
+        conn.execute("DROP TABLE picks")
+    conn.commit()
+
+
 def init(conn):
-    conn.executescript(SCHEMA)
+    conn.executescript(SCHEMA + HOUSEHOLDS)
+    _update_game_tables(conn)
+    conn.execute("INSERT OR IGNORE INTO households (id, created_at) VALUES (?, ?)", (FIRST_HOUSEHOLD, now_iso()))
+    conn.commit()
+    # An older database may have watched seasons but no position table yet.
+    conn.execute(EPISODE_POSITION)
+    if _without_household(conn):
+        _move_to_households(conn)
+    conn.execute(WATCH_STATUS)
     for table, column, definition in NEW_COLUMNS:
         if column not in {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
     conn.commit()
 
 
-def ensure_watch_status(conn, season_number):
+def ensure_watch_status(conn, season_number, household=FIRST_HOUSEHOLD):
     conn.execute(
-        "INSERT OR IGNORE INTO watch_status (season_number, status, updated_at) VALUES (?, 'unwatched', ?)",
-        (season_number, now_iso()),
+        "INSERT OR IGNORE INTO watch_status (household_id, season_number, status, updated_at) "
+        "VALUES (?, ?, 'unwatched', ?)", (household, season_number, now_iso()),
     )
     conn.commit()
 
 
-def set_status(conn, season_number, status):
+def set_status(conn, season_number, status, household=FIRST_HOUSEHOLD):
     if status not in STATUSES:
         raise ValueError(f"invalid status: {status}")
-    ensure_watch_status(conn, season_number)
+    ensure_watch_status(conn, season_number, household)
     conn.execute(
-        "UPDATE watch_status SET status=?, updated_at=? WHERE season_number=?",
-        (status, now_iso(), season_number),
+        "UPDATE watch_status SET status=?, updated_at=? WHERE household_id=? AND season_number=?",
+        (status, now_iso(), household, season_number),
     )
     if status == "in_progress":
         conn.execute(
-            "INSERT OR IGNORE INTO episode_position (season_number, episode, updated_at) VALUES (?, 1, ?)",
-            (season_number, now_iso()),
+            "INSERT OR IGNORE INTO episode_position (household_id, season_number, episode, updated_at) "
+            "VALUES (?, ?, 1, ?)", (household, season_number, now_iso()),
         )
     else:
-        conn.execute("DELETE FROM episode_position WHERE season_number = ?", (season_number,))
+        conn.execute("DELETE FROM episode_position WHERE household_id = ? AND season_number = ?",
+                     (household, season_number))
     conn.commit()
 
 

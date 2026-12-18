@@ -9,6 +9,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import make_demo_db  # noqa: E402
+from survivor_tracker import db, viewers  # noqa: E402
 from survivor_tracker.api import create_app  # noqa: E402
 
 PAGE = """{{Contestant
@@ -37,6 +38,9 @@ class DemoWiki:
 
 def main(out, port):
     make_demo_db.main(out)
+    conn = db.connect(Path(out) / "survivor.db")
+    viewers.add(conn, "Tester", None)  # the browser tests start out signed in as this person
+    conn.close()
     app = create_app(Path(out) / "survivor.db", Path(out) / "images", ROOT / "frontend" / "dist", wiki=DemoWiki())
     uvicorn.run(app, host="0.0.0.0", port=port, log_level="warning")
 

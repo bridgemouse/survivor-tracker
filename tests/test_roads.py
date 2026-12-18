@@ -3,6 +3,8 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from conftest import OWNER
+
 from survivor_tracker import api, db, spoiler
 
 # Seasons: 1-3 ordinary, 4 returnees, 5 winners-only (cast locked), 6 later.
@@ -34,7 +36,7 @@ def world(conn):
 
 
 def road(conn, target):
-    return next(r for r in spoiler.roads(conn) if r["season"]["number"] == target)
+    return next(r for r in spoiler.roads(conn, 1) if r["season"]["number"] == target)
 
 
 def numbers(r):
@@ -60,19 +62,19 @@ def test_roads_report_progress_and_carry_no_names_or_outcomes(world):
     r = road(world, 5)
     assert (r["watched"], r["total"]) == (1, 4)
     assert [s["status"] for s in r["seasons"]] == ["watched", "in_progress", "unwatched", "unwatched"]
-    blob = json.dumps(spoiler.roads(world))
+    blob = json.dumps(spoiler.roads(world, 1))
     for word in ("Ann", "Dee", "Fay", "Bo", "person", "finish", "winner"):
         assert word not in blob.replace('"winners"', ""), word
     assert set(r) == {"season", "kind", "seasons", "watched", "total"}
 
 
 def test_winners_road_comes_first_and_empty_roads_are_left_out(world):
-    assert [r["season"]["number"] for r in spoiler.roads(world)] == [5, 4]
+    assert [r["season"]["number"] for r in spoiler.roads(world, 1)] == [5, 4]
     world.execute("DELETE FROM placements")
-    assert [r["season"]["number"] for r in spoiler.roads(world)] == [4]
+    assert [r["season"]["number"] for r in spoiler.roads(world, 1)] == [4]
 
 
 def test_roads_route(tmp_path):
-    client = TestClient(api.create_app(tmp_path / "t.db", tmp_path / "img", runner=lambda: {}))
+    client = TestClient(api.create_app(tmp_path / "t.db", tmp_path / "img", runner=lambda: {}), headers=OWNER)
     assert client.get("/api/roads").json() == []
     assert client.get("/api/roads").headers["cache-control"] == "no-store"

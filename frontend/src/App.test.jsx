@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import App from './App';
 import * as api from './api';
+import { Session } from './session';
 
 vi.mock('./api');
 
@@ -12,6 +13,7 @@ beforeEach(() => {
   api.getSeasons.mockResolvedValue([season(1, 'Borneo', 'unwatched'), season(41, 'Season 41', 'unwatched')]);
   api.getRoads.mockResolvedValue([]);
   api.search.mockResolvedValue([]);
+  api.getOverallScore.mockResolvedValue({ members: [], seasons: [], totals: {}, kinds: {} });
 });
 afterEach(() => vi.resetAllMocks());
 
@@ -292,4 +294,44 @@ describe('the open season card in the address', () => {
     await waitFor(() => expect(window.location.hash).toBe('#season/1'));
     expect(await header('Borneo')).toHaveAttribute('aria-expanded', 'true');
   });
+});
+
+test('someone who cannot refresh the data is not told to', async () => {
+  api.getSeasons.mockResolvedValue([]);
+  const viewer = { id: 3, name: 'Robin', household_id: 2, admin: false };
+  render(<Session.Provider value={{ viewer, households: [], switchPerson: null, reload: null }}><App /></Session.Provider>);
+  expect(await screen.findByText('No data yet. Ask whoever runs this app to refresh it.')).toBeInTheDocument();
+});
+
+const found = {
+  person_key: 'k1', name: 'Ann Alpha', image: '/img/a.jpg', bio_season: { number: 31, title: 'Thirty-one' },
+  watched_seasons: [{ number: 31, title: 'Thirty-one' }, { number: 40, title: 'Forty' }],
+  ages: [{ season: 31, age: 24 }, { season: 40, age: 33 }],
+};
+
+test('a search result opens its bio from the photo or the name, and shows the ages by season', async () => {
+  api.search.mockResolvedValue([found]);
+  api.getBio.mockResolvedValue({
+    facts: { age_when_aired: 24, birthdate: '1990-05-17', hometown: null, career: null },
+    bio: { available: true, more_hidden: false, sections: [] }, revealed: false,
+  });
+  const input = await openSearch();
+  await userEvent.type(input, 'ann');
+  expect(await screen.findByText('Age 24 in S31, 33 in S40')).toBeInTheDocument();
+  await userEvent.click(screen.getByText('Ann Alpha'));
+  const sheet = await screen.findByRole('dialog', { name: 'Ann Alpha bio' });
+  expect(api.getBio).toHaveBeenCalledWith('k1', 31, false);
+  expect(within(sheet).getByText('Thirty-one')).toBeInTheDocument();
+  expect(await within(sheet).findByText('Age today')).toBeInTheDocument();
+  await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+  expect(screen.queryByRole('dialog', { name: 'Ann Alpha bio' })).not.toBeInTheDocument();
+});
+
+test('a season pill in a search result still jumps to the season instead of opening the bio', async () => {
+  api.search.mockResolvedValue([found]);
+  const input = await openSearch();
+  await userEvent.type(input, 'ann');
+  await userEvent.click(await screen.findByRole('button', { name: 'S40 Forty' }));
+  expect(screen.queryByRole('dialog', { name: 'Ann Alpha bio' })).not.toBeInTheDocument();
+  expect(api.getBio).not.toHaveBeenCalled();
 });

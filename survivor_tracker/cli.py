@@ -62,8 +62,11 @@ def cmd_set_status(args):
         if n not in known:
             print(f"unknown season {n}", file=sys.stderr)
             sys.exit(1)
+    if not conn.execute("SELECT 1 FROM households WHERE id = ?", (args.household,)).fetchone():
+        print(f"unknown household {args.household}", file=sys.stderr)
+        sys.exit(1)
     for n, status in plan:
-        db.set_status(conn, n, status)
+        db.set_status(conn, n, status, household=args.household)
     print(f"updated {len(plan)} seasons")
 
 
@@ -79,6 +82,7 @@ def main(argv=None):
     status.add_argument("--watched", default="")
     status.add_argument("--in-progress", default="")
     status.add_argument("--unwatched", default="")
+    status.add_argument("--household", type=int, default=db.FIRST_HOUSEHOLD)
     status.set_defaults(func=cmd_set_status)
     args = parser.parse_args(argv)
     args.func(args)
