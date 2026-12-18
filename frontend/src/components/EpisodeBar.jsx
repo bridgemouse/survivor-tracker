@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { NextIcon, PrevIcon } from './icons';
 
 // `end` is set for a watched season, which is read back: any episode up to it, and nothing to skip ahead to.
-export default function EpisodeBar({ episode, through, busy, onGo, end = null }) {
+// `over` is set when that end is the result of a finished season: the whole of it, to the winner.
+export default function EpisodeBar({ episode, through, busy, onGo, end = null, over = false }) {
   const [open, setOpen] = useState(false);
   const [skip, setSkip] = useState('');
   const [ask, setAsk] = useState(null);
@@ -31,8 +32,17 @@ export default function EpisodeBar({ episode, through, busy, onGo, end = null })
       <div className="ep-bar">
         <button className="icon-btn" aria-label="Previous episode" disabled={busy || episode <= 1} onClick={() => onGo(episode - 1)}><PrevIcon /></button>
         <button className="ep-label" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <strong>Episode {episode}</strong>
-          <span>{episode > 1 ? `Shows everything through episode ${through ?? episode - 1}` : 'Shows the cast before the first episode'}</span>
+          {over && episode === end ? (
+            <>
+              <strong>The result</strong>
+              <span>Shows the whole season, through to the winner</span>
+            </>
+          ) : (
+            <>
+              <strong>Episode {episode}</strong>
+              <span>{episode > 1 ? `Shows everything through episode ${through ?? episode - 1}` : 'Shows the cast before the first episode'}</span>
+            </>
+          )}
         </button>
         <button className="icon-btn" aria-label="Next episode" disabled={busy || (end != null && episode >= end)} onClick={() => onGo(episode + 1)}><NextIcon /></button>
       </div>
@@ -43,7 +53,9 @@ export default function EpisodeBar({ episode, through, busy, onGo, end = null })
               <p className="muted">{end != null ? 'Go to' : 'Go back to'}</p>
               <div className="ep-numbers">
                 {earlier.map((n) => (
-                  <button key={n} className="chip" aria-label={`Episode ${n}`} onClick={() => finish(n)}>{n}</button>
+                  over && n === end
+                    ? <button key={n} className="chip" onClick={() => finish(n)}>Result</button>
+                    : <button key={n} className="chip" aria-label={`Episode ${n}`} onClick={() => finish(n)}>{n}</button>
                 ))}
               </div>
             </>

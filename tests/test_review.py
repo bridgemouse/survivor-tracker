@@ -20,11 +20,12 @@ def test_a_watched_season_opens_at_the_end_of_its_finale(watched):
     got = spoiler.whos_who(watched, 1, 1)
     assert got["episode"] == 7 and got["review"] is True and got["end"] == 7
     assert got["finished"] is False  # nothing here asks for the season to be marked watched
+    assert got["over"] is True  # but it is read to the result
     assert [p["name"] for p in got["out"]] == ["Ben Beta"]  # Cy left in 3 and came back in 5
 
 
 def test_any_episode_can_be_read_and_it_is_kept_within_the_season(watched):
-    assert spoiler.whos_who(watched, 1, 1, 1)["out"] == []
+    assert spoiler.whos_who(watched, 1, 1, 1)["out"] == [] and spoiler.whos_who(watched, 1, 1, 1)["over"] is False
     assert [p["name"] for p in spoiler.whos_who(watched, 1, 1, 3)["out"]] == ["Ben Beta"]
     assert spoiler.whos_who(watched, 1, 1, 99)["episode"] == 7
     assert spoiler.whos_who(watched, 1, 1, 1)["episode"] == 1
@@ -81,3 +82,30 @@ def test_the_story_of_a_watched_season_read_to_its_end_names_the_winner(watched)
     assert first["episode"] == 6 and first["items"][0]["kind"] == "winner" and first["items"][0]["person"]["name"] == "Ann Alpha"
     early = spoiler.story(watched, 1, 1, 3)  # an earlier episode does not tell it
     assert "winner" not in str(early)
+
+
+def add_outcast(conn):
+    """Ben (left in episode 2) is sent to the Outcasts, comes back in 4 and is out again in 5."""
+    ben = conn.execute("SELECT a.id FROM appearances a JOIN people p ON p.id = a.person_id WHERE p.name = 'Ben Beta'").fetchone()["id"]
+    conn.execute("INSERT INTO roster_events (appearance_id, episode, kind) VALUES (?, 4, 'back')", (ben,))
+    conn.execute("INSERT INTO roster_events (appearance_id, episode, kind) VALUES (?, 5, 'out')", (ben,))
+    conn.commit()
+
+
+def test_someone_out_back_and_out_again_is_shown_as_an_outcast(watched):
+    add_outcast(watched)
+    ben = next(p for p in spoiler.whos_who(watched, 1, 1)["out"] if p["name"] == "Ben Beta")
+    assert ben["left_episode"] == 5 and (ben["outcast_from"], ben["outcast_until"]) == (2, 4)
+
+
+def test_the_return_is_not_known_before_it_has_happened(watched):
+    add_outcast(watched)
+    early = spoiler.whos_who(watched, 1, 1, 4)  # shown at the start of episode 4: still out from episode 2
+    ben = next(p for p in early["out"] if p["name"] == "Ben Beta")
+    assert ben["left_episode"] == 2 and "outcast_from" not in ben
+    back = spoiler.whos_who(watched, 1, 1, 5)  # back in 4, so on a tribe again
+    assert "Ben Beta" in [p["name"] for t in back["tribes"] for p in t["members"]]
+
+
+def test_someone_who_left_once_is_not_an_outcast(watched):
+    assert all("outcast_from" not in p for p in spoiler.whos_who(watched, 1, 1)["out"])

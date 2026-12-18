@@ -500,6 +500,24 @@ def _season_people(conn, household, number):
     }
 
 
+def _outcasts_before(conn, number, episode):
+    """{appearance id: (episode first out, episode they came back)} for those out, back and, since, out again.
+
+    A twist like the Outcasts: voted out early, returned for a challenge, then out for good. Only events earlier than
+    `episode` count, so a return is not known before it has happened.
+    """
+    first_out, returned = {}, {}
+    for e in conn.execute(
+        "SELECT re.appearance_id, re.episode, re.kind FROM roster_events re JOIN appearances a ON a.id = re.appearance_id "
+        "WHERE a.season_number = ? AND re.episode < ? ORDER BY re.episode, re.rowid", (number, episode)
+    ):
+        if e["kind"] == "out":
+            first_out.setdefault(e["appearance_id"], e["episode"])
+        else:
+            returned[e["appearance_id"]] = e["episode"]
+    return {i: (ep, returned[i]) for i, ep in first_out.items() if i in returned}
+
+
 def _roster_at(conn, household, number, episode):
     """Who is where after the episodes before `episode`: only events earlier than it count."""
     rows = conn.execute(
@@ -513,6 +531,7 @@ def _roster_at(conn, household, number, episode):
         "SELECT key, name, color, text_color FROM tribes WHERE season_number = ?", (number,))}
     tribe_of = {r["id"]: r["start_key"] for r in rows}
     left = _left_before(conn, household, number, episode)
+    outcasts = _outcasts_before(conn, number, episode)
     for e in conn.execute(
         "SELECT te.appearance_id, te.tribe_key FROM tribe_events te "
         "JOIN appearances a ON a.id = te.appearance_id "
@@ -532,6 +551,9 @@ def _roster_at(conn, household, number, episode):
         }, watched, number)
         if r["id"] in left:
             item["left_episode"] = left[r["id"]]
+            if r["id"] in outcasts and outcasts[r["id"]][0] < left[r["id"]]:
+                # first out then; the Outcasts until they came back; out again at left_episode
+                item["outcast_from"], item["outcast_until"] = outcasts[r["id"]]
             out.append(item)
         else:
             groups.setdefault(tribe_of[r["id"]], (tribe, []))[1].append(item)
@@ -583,7 +605,7 @@ def whos_who(conn, household, number, episode=None):
     if shown is None:
         return None
     episode, waiting, finished, review = shown
-    extra = _review_facts(conn, household, number) if review else {}
+    extra = {**_review_facts(conn, household, number), "over": finished} if review else {}  # over: read to the result
     state = _data_state(conn, number)
     if state != "ready":
         return {"episode": episode, "data": state or "missing", "tribes": [], "out": [], **extra}

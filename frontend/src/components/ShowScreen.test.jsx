@@ -575,3 +575,28 @@ test('the Picks tab of a watched season shows the score and what was played, wit
   expect(screen.queryByRole('button', { name: 'Lock in my vote' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Finished episode/ })).not.toBeInTheDocument();
 });
+
+test('a finished season is read to its result, not to an episode after the last', async () => {
+  api.getWhosWho.mockResolvedValue(review(14, { end: 14, over: true }));
+  api.getStory.mockResolvedValue(story(14));
+  api.getScores.mockResolvedValue(scores(14));
+  await open();
+  expect(screen.getByText('The result')).toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('Showing the whole season, through the result.');
+  expect(screen.queryByText('Episode 14')).not.toBeInTheDocument();
+});
+
+test('someone out, an Outcast, then out again says so on their tile', async () => {
+  api.getWhosWho.mockResolvedValue(roster(9, { out: [
+    person('b', 'Ben Beta', { left_episode: 7, outcast_from: 2, outcast_until: 7 }),
+    person('d', 'Dee Delta', { left_episode: 13, outcast_from: 4, outcast_until: 7 }),
+    person('x', 'Xan Yew', { left_episode: 5 }),
+  ] }));
+  await open();
+  const ben = screen.getByRole('button', { name: 'Ben Beta, out in episode 7, an Outcast from episode 2 until episode 7' });
+  expect(within(ben).getByText('Ep 7')).toBeInTheDocument();
+  expect(within(ben).getByText('Outcast Ep 2 to 7')).toBeInTheDocument();
+  const dee = screen.getByRole('button', { name: /Dee Delta, out in episode 13/ });
+  expect(within(dee).getByText('Outcast Ep 4 to 7')).toBeInTheDocument();
+  expect(within(screen.getByRole('button', { name: 'Xan Yew, out in episode 5' })).queryByText(/Outcast/)).not.toBeInTheDocument();
+});

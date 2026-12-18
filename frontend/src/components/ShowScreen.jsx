@@ -14,7 +14,9 @@ import { CastIcon, PicksIcon, PrevIcon, ScoresIcon, StoryIcon } from './icons';
 
 function Face({ person, out, onSelect }) {
   const label = out
-    ? `${person.name}, out in episode ${person.left_episode}`
+    ? person.outcast_from
+      ? `${person.name}, out in episode ${person.left_episode}, an Outcast from episode ${person.outcast_from} until episode ${person.outcast_until}`
+      : `${person.name}, out in episode ${person.left_episode}`
     : `${person.name}${person.tribe ? `, ${person.tribe.name}` : ''}`;
   return (
     <li className={out ? 'who-face out' : 'who-face'}>
@@ -24,6 +26,7 @@ function Face({ person, out, onSelect }) {
           : <span className="silhouette" />}
         <span className="who-name">{person.name.split(' ')[0]}</span>
         {out && <span className="who-ep">Ep {person.left_episode}</span>}
+        {out && person.outcast_from && <span className="who-ep who-outcast">Outcast Ep {person.outcast_from} to {person.outcast_until}</span>}
       </button>
     </li>
   );
@@ -127,6 +130,7 @@ export default function ShowScreen({ season, onClose, onChanged }) {
 
   const ready = data?.data === 'ready';
   const review = Boolean(data?.review);
+  const shownNow = data?.over && data.episode === data.end ? 'Showing the whole season, through the result.' : `Showing episode ${data?.episode}.`;
   const tabs = review && !data.played ? TABS.filter(([id]) => id !== 'picks') : TABS;
   const current = tabs.some(([id]) => id === tab) ? tab : 'cast'; // a saved Picks tab where no games were played
   // Set only when you have finished episodes whose results have not arrived.
@@ -177,14 +181,14 @@ export default function ShowScreen({ season, onClose, onChanged }) {
         <button className="icon-btn" aria-label="Back to home" onClick={onClose}><PrevIcon /></button>
         <h2>{season.title}</h2>
       </header>
-      {data && <EpisodeBar episode={data.episode} through={through} busy={busy || failed} onGo={go} end={review ? data.end : null} />}
+      {data && <EpisodeBar episode={data.episode} through={through} busy={busy || failed} onGo={go} end={review ? data.end : null} over={Boolean(data.over)} />}
       {missing && <p className="who-waiting">{missing} results aren’t in yet. Showing through episode {through}.</p>}
       {ready && (
         <p className="visually-hidden" role="status">
-          {current === 'cast' && `Showing episode ${data.episode}. ${data.tribes.reduce((n, t) => n + t.members.length, 0)} players left, ${data.out.length} out.`}
-          {current === 'story' && `Showing episode ${data.episode}. ${storyCount} ${storyCount === 1 ? 'episode' : 'episodes'} in the story.`}
-          {current === 'scores' && `Showing episode ${data.episode}. Scores for ${board?.players?.length ?? 0} players.`}
-          {current === 'picks' && `Showing episode ${data.episode}. Votes and the household score.`}
+          {current === 'cast' && `${shownNow} ${data.tribes.reduce((n, t) => n + t.members.length, 0)} players left, ${data.out.length} out.`}
+          {current === 'story' && `${shownNow} ${storyCount} ${storyCount === 1 ? 'episode' : 'episodes'} in the story.`}
+          {current === 'scores' && `${shownNow} Scores for ${board?.players?.length ?? 0} players.`}
+          {current === 'picks' && `${shownNow} Votes and the household score.`}
           {missing && ` ${missing} results aren’t in yet.`}
         </p>
       )}

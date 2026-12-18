@@ -89,3 +89,24 @@ test('a watched season is read back: every episode is reachable, the last is the
   await userEvent.click(screen.getByRole('button', { name: 'Episode 3' }));
   expect(onGo).toHaveBeenCalledWith(3);
 });
+
+test('the end of a finished season says it is the result, not an episode after the last', async () => {
+  const onGo = vi.fn();
+  render(<EpisodeBar episode={14} busy={false} onGo={onGo} end={14} over />);
+  expect(screen.getByText('The result')).toBeInTheDocument();
+  expect(screen.getByText('Shows the whole season, through to the winner')).toBeInTheDocument();
+  expect(screen.queryByText(/Episode 14/)).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: /The result/ }));
+  expect(screen.getByRole('button', { name: 'Episode 13' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Episode 14' })).not.toBeInTheDocument();
+});
+
+test('a season read back to an earlier episode still says which episode, and offers the result', async () => {
+  const onGo = vi.fn();
+  render(<EpisodeBar episode={6} busy={false} onGo={onGo} end={14} over />);
+  expect(screen.getByText('Episode 6')).toBeInTheDocument();
+  expect(screen.getByText('Shows everything through episode 5')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: /Episode 6/ }));
+  await userEvent.click(screen.getByRole('button', { name: 'Result' }));
+  expect(onGo).toHaveBeenCalledWith(14);
+});
