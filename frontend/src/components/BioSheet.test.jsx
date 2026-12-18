@@ -203,3 +203,65 @@ test('the photo and the other season logos declare their size', async () => {
   sized(document.querySelector('.snapshot img'), '102', '134');
   sized(document.querySelector('.also-logo img'), '58', '38');
 });
+
+const shots = [
+  { season: 1, title: 'One', image: '/img/a1.jpg' },
+  { season: 5, title: null, image: '/img/a5.jpg' },
+  { season: 31, title: 'Thirty-one', image: '/img/a31.jpg' },
+];
+const withPhotos = { ...gated, photos: shots, bio: { ...gated.bio, more_hidden: false } };
+
+test('someone with several headshots gets a strip to scroll through, opening on the season being looked at', async () => {
+  api.getBio.mockResolvedValue(withPhotos);
+  open({ season: { number: 5, title: 'Five' } });
+  const strip = await screen.findByRole('group', { name: 'Alice, 3 photos' });
+  expect(within(strip).getAllByRole('button')).toHaveLength(3);
+  expect(within(strip).getByRole('button', { name: 'View full photo of Alice, Season 5' })).toBeInTheDocument();
+  expect(screen.getByRole('group', { name: 'Photos' })).toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: /Show the photo from Season/ })).toHaveLength(3);
+  expect(document.querySelector('.snap-label')).toHaveTextContent('Season 5');  // the caption names the season opened on
+});
+
+test('someone with one headshot keeps the single photo', async () => {
+  api.getBio.mockResolvedValue({ ...withPhotos, photos: [shots[0]] });
+  open();
+  await screen.findByText('Age at filming');
+  expect(screen.getByRole('button', { name: 'View full photo of Alice' })).toBeInTheDocument();
+  expect(screen.queryByRole('group', { name: /photos$/ })).not.toBeInTheDocument();
+});
+
+test('a photo opens full screen on its own season, and the arrows go through the rest', async () => {
+  api.getBio.mockResolvedValue(withPhotos);
+  open();
+  await userEvent.click(await screen.findByRole('button', { name: 'View full photo of Alice, Season 5' }));
+  const box = screen.getByRole('dialog', { name: 'Photo of Alice, Season 5, photo 2 of 3' });
+  expect(within(box).getByText(/Season 5, 2 of 3\./)).toBeInTheDocument();
+  await userEvent.click(within(box).getByRole('button', { name: 'Next photo' }));
+  expect(screen.getByRole('dialog', { name: 'Photo of Alice, Season 31, photo 3 of 3' })).toBeInTheDocument();
+  expect(within(box).getByRole('button', { name: 'Next photo' })).toBeDisabled();
+  await userEvent.keyboard('{ArrowLeft}{ArrowLeft}');
+  expect(screen.getByRole('dialog', { name: 'Photo of Alice, Season 1, photo 1 of 3' })).toBeInTheDocument();
+  expect(within(box).getByRole('button', { name: 'Previous photo' })).toBeDisabled();
+});
+
+test('the arrow keys move through the photos, not to another castaway, while one is open', async () => {
+  const onNext = vi.fn();
+  api.getBio.mockResolvedValue(withPhotos);
+  open({ onNext, nextName: 'Bob' });
+  await userEvent.click(await screen.findByRole('button', { name: 'View full photo of Alice, Season 1' }));
+  await userEvent.keyboard('{ArrowRight}');
+  expect(onNext).not.toHaveBeenCalled();
+  expect(screen.getByRole('dialog', { name: /photo 2 of 3/ })).toBeInTheDocument();
+});
+
+test('Escape closes the photo first, and then the bio', async () => {
+  const onClose = vi.fn();
+  api.getBio.mockResolvedValue(withPhotos);
+  open({ onClose });
+  await userEvent.click(await screen.findByRole('button', { name: 'View full photo of Alice, Season 1' }));
+  await userEvent.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog', { name: /^Photo of/ })).not.toBeInTheDocument();
+  expect(onClose).not.toHaveBeenCalled();
+  await userEvent.keyboard('{Escape}');
+  expect(onClose).toHaveBeenCalled();
+});

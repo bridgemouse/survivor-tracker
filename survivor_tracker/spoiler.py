@@ -310,11 +310,20 @@ def get_bio(conn, household, person_key, season_number, load_wikitext, reveal=Fa
             else:
                 hidden = True
 
+    # Every headshot from a season whose cast may be shown, as the search and the cast lists already do: no photo
+    # says that someone played a season that is hidden.
+    shots = [{"season": r["number"], "title": titles.get(r["number"]), "image": _image(r["image_path"])}
+             for r in conn.execute(
+                 "SELECT s.number, a.image_path FROM appearances a JOIN seasons s ON s.number = a.season_number "
+                 f"JOIN {WATCH} w ON w.season_number = s.number "
+                 f"WHERE a.person_id = ? AND {VISIBLE_APPEARANCE} AND a.image_path IS NOT NULL ORDER BY s.number",
+                 (household, person["id"]))]
     return {
         "person_key": person["key"],
         "name": person["name"],
         "season": {"number": season["number"], "title": season["title"]},
         "image": _image(appearance["image_path"]),
+        "photos": shots,
         "facts": facts,
         "bio": {"available": wikitext is not None, "sections": sections, "more_hidden": hidden},
         "revealed": bool(reveal),
@@ -1014,10 +1023,12 @@ def story(conn, household, number, episode=None):
             "WHERE a.season_number = ? AND pl.finish_position = 1", (number,)).fetchone()
         person = _season_people(conn, household, number).get(winner["appearance_id"]) if winner else None
         if person is not None:
-            last = episode - 1
+            last = max(official_episodes(conn, number), default=episode - 1)  # the finale, not a reunion after it
             item = {"kind": "winner", "person": person}
-            if entries and entries[0]["episode"] == last:
-                entries[0]["items"].insert(0, item)
-            else:
-                entries.insert(0, {"episode": last, "items": [item]})
+            at = next((e for e in entries if e["episode"] == last), None)
+            if at is not None:
+                at["items"].insert(0, item)
+            else:  # newest first: it goes before the first entry that is older
+                spot = next((i for i, e in enumerate(entries) if e["episode"] < last), len(entries))
+                entries.insert(spot, {"episode": last, "items": [item]})
     return {"episode": episode, "data": "ready", "waiting": waiting, "entries": entries}

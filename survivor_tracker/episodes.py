@@ -241,14 +241,22 @@ def import_season(conn, number, data):
         if r["game_status"] in IN_GAME:
             in_game[r["castaway_id"]].add(int(r["episode"]))
     result_of = {r["castaway_id"]: r.get("result") for r in data["castaways"] if r["season"] == number}
+    finalists = {r["castaway_id"] for r in data["castaways"] if r["season"] == number and r.get("finalist")}
     left_in = {r["castaway_id"]: int(r["episode"]) for r in data["castaways"]
                if r["season"] == number and r.get("episode") is not None
                and exit_how(r.get("result")) in ("voted", "quit", "medical")}
-    for appearance_id, cid in matched.items():
+    # Written in the order they left, so that two exits in one episode keep their order (the story, and which
+    # Tribal Council is which, read them back by row).
+    boot_order = {r["castaway_id"]: r.get("order") for r in data["castaways"] if r["season"] == number}
+    for appearance_id, cid in sorted(matched.items(), key=lambda m: (boot_order.get(m[1]) is None, boot_order.get(m[1]) or 0)):
         present = sorted(in_game.get(cid, ()))
         events = roster_events(present, last_aired)
         # Normally the next episode's rows show who is gone. The newest episode may not have them yet.
         if present and present[-1] == last_aired and left_in.get(cid) == last_aired:
+            events.append((last_aired, "out"))
+        # A finished season ends with its finalists: whoever else is still in the last episode left in it, by a vote,
+        # the fire-making or whatever else it was.
+        elif complete and len(finalists) >= 2 and present and present[-1] == last_aired and cid not in finalists:
             events.append((last_aired, "out"))
         last_out = max((episode for episode, kind in events if kind == "out"), default=None)
         for episode, kind in events:

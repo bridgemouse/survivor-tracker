@@ -425,3 +425,76 @@ def test_a_finished_season_keeps_every_listed_episode(seeded):
     short = [boot(c, e, "In the game") for c in ("C1", "C2", "C3", "C4") for e in (1, 2, 3)]
     episodes.import_season(conn, 1, {**DATA, "castaways": castaways, "boot_mapping": short, "tribe_mapping": []})
     assert last_episode(conn) == 4
+
+
+def finale_data():
+    """A finished season of three episodes. Dee is voted out in 2. In the finale (3) Eli goes, then Cy; Ben is the
+    runner-up and Ann the Sole Survivor."""
+    def row(cid, short, full, age, result, order, episode):
+        return {**cast(cid, short, full, age), "result": result, "order": order, "episode": episode}
+    return {
+        "castaways": [
+            {**row("C1", "Ann", "Ann Alpha", 30, "Sole Survivor", 5, 3), "finalist": True},
+            {**row("C2", "Ben", "Ben Beta", 31, "Runner-up", 4, 3), "finalist": True},
+            row("C3", "Cy", "Cy Gamma", 32, "3rd voted out", 3, 3), row("C4", "Dee", "Dee Delta", 33, "1st voted out", 1, 2),
+            row("C5", "Eli", "Eli Eps", 34, "2nd voted out", 2, 3),
+        ],
+        "episodes": [{"season": 1, "episode": e, "version": "US"} for e in (1, 2, 3)],
+        "boot_mapping": (
+            [boot(c, e, "In the game") for c in ("C1", "C2", "C3", "C5") for e in (1, 2, 3)]
+            + [boot("C4", e, "In the game") for e in (1, 2)]
+        ),
+        "tribe_mapping": [], "challenge_results": [], "vote_history": [],
+    }
+
+
+def test_those_voted_out_in_the_finale_are_out_and_only_the_finalists_are_not(seeded):
+    conn, ids = seeded
+    conn.execute("INSERT INTO people (name, wiki_title) VALUES ('Eli Eps', 'Eli Eps')")
+    pid = conn.execute("SELECT id FROM people WHERE name = 'Eli Eps'").fetchone()["id"]
+    ids["Eli Eps"] = conn.execute("INSERT INTO appearances (season_number, person_id, age) VALUES (1, ?, 34)", (pid,)).lastrowid
+    conn.commit()
+    assert episodes.import_season(conn, 1, finale_data()) == "ready"
+    assert events(conn, "roster_events", ids["Dee Delta"]) == [(2, "out")]
+    assert events(conn, "roster_events", ids["Cy Gamma"]) == [(3, "out")]  # voted out in the last episode
+    assert events(conn, "roster_events", ids["Eli Eps"]) == [(3, "out")]
+    assert events(conn, "roster_events", ids["Ann Alpha"]) == []  # the finalists never leave
+    assert events(conn, "roster_events", ids["Ben Beta"]) == []
+    assert conn.execute("SELECT complete FROM episode_data_status").fetchone()["complete"] == 1
+
+
+def test_two_exits_in_one_episode_are_stored_in_the_order_they_left(seeded):
+    conn, ids = seeded
+    conn.execute("INSERT INTO people (name, wiki_title) VALUES ('Eli Eps', 'Eli Eps')")
+    pid = conn.execute("SELECT id FROM people WHERE name = 'Eli Eps'").fetchone()["id"]
+    conn.execute("INSERT INTO appearances (season_number, person_id, age) VALUES (1, ?, 34)", (pid,))
+    conn.commit()
+    episodes.import_season(conn, 1, finale_data())
+    left = [r["name"] for r in conn.execute(
+        "SELECT p.name FROM roster_events re JOIN appearances a ON a.id = re.appearance_id JOIN people p ON p.id = a.person_id "
+        "WHERE re.episode = 3 ORDER BY re.rowid")]
+    assert left == ["Eli Eps", "Cy Gamma"]  # not alphabetical, and not the order the players were added
+
+
+def test_a_finale_exit_that_was_not_a_vote_still_counts_as_out(seeded):
+    conn, ids = seeded
+    conn.execute("INSERT INTO people (name, wiki_title) VALUES ('Eli Eps', 'Eli Eps')")
+    pid = conn.execute("SELECT id FROM people WHERE name = 'Eli Eps'").fetchone()["id"]
+    ids["Eli Eps"] = conn.execute("INSERT INTO appearances (season_number, person_id, age) VALUES (1, ?, 34)", (pid,)).lastrowid
+    conn.commit()
+    data = finale_data()
+    for r in data["castaways"]:
+        if r["castaway_id"] == "C3":
+            r["result"] = "Lost the fire-making challenge"  # not a vote, not a quit
+    episodes.import_season(conn, 1, data)
+    assert events(conn, "roster_events", ids["Cy Gamma"]) == [(3, "out")]
+    assert events(conn, "roster_events", ids["Ben Beta"]) == []
+
+
+def test_without_finalists_in_the_data_nobody_is_marked_out_of_the_last_episode(seeded):
+    conn, ids = seeded
+    data = finale_data()
+    for r in data["castaways"]:
+        r.pop("finalist", None)
+    episodes.import_season(conn, 1, data)
+    assert events(conn, "roster_events", ids["Ben Beta"]) == [] and events(conn, "roster_events", ids["Ann Alpha"]) == []

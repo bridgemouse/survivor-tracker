@@ -5,6 +5,7 @@ import { SeasonNav } from '../nav';
 import lockScroll from '../scrollLock';
 import { CloseIcon, NextIcon, PrevIcon } from './icons';
 import Lightbox from './Lightbox';
+import PhotoStrip from './PhotoStrip';
 
 const SWIPE_CLOSE_PX = 80;
 
@@ -66,7 +67,7 @@ export default function BioSheet({ person, season, returnFocusTo, onClose, onPre
   const [phase, setPhase] = useState('loading');
   const [revealing, setRevealing] = useState(false);
   const [revealError, setRevealError] = useState(false);
-  const [zoom, setZoom] = useState(false);
+  const [zoom, setZoom] = useState(null); // the photo open full screen, by position, or null
   const alive = useRef(true);
   const showing = useRef(person.person_key);
   showing.current = person.person_key;
@@ -80,7 +81,7 @@ export default function BioSheet({ person, season, returnFocusTo, onClose, onPre
     const current = () => alive.current && showing.current === key;
     setPhase('loading');
     setData(null);
-    setZoom(false);
+    setZoom(null);
     setRevealError(false);
     setRevealing(false);
     try {
@@ -110,8 +111,8 @@ export default function BioSheet({ person, season, returnFocusTo, onClose, onPre
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Escape') { if (zoom) setZoom(false); else onClose(); }
-      if (zoom) return;
+      if (e.key === 'Escape') { if (zoom != null) setZoom(null); else onClose(); }
+      if (zoom != null) return;
       if (e.key === 'ArrowLeft') onPrev?.();
       if (e.key === 'ArrowRight') onNext?.();
     };
@@ -131,6 +132,13 @@ export default function BioSheet({ person, season, returnFocusTo, onClose, onPre
   const bio = data?.bio;
   const nav = useContext(SeasonNav);
   const others = person.other_watched_seasons ?? [];
+  // Several seasons' headshots to scroll through, opening on this season's.
+  const shots = data?.photos?.length > 1 ? data.photos : null;
+  const firstShot = Math.max(0, shots ? shots.findIndex((p) => p.season === season.number) : 0);
+  const fullOf = (n) => `/api/people/${person.person_key}/photo?season=${n}`;
+  const lightPhotos = shots
+    ? shots.map((p) => ({ thumb: p.image, fullSrc: fullOf(p.season), label: `Season ${p.season}` }))
+    : [{ thumb: person.image, fullSrc: fullOf(season.number), label: '' }];
   // Places only arrive with watched casts.
   const place = person.is_winner ? 'Sole Survivor' : person.finish_position && `${ordinal(person.finish_position)} place`;
   return (
@@ -159,8 +167,10 @@ export default function BioSheet({ person, season, returnFocusTo, onClose, onPre
         >
           <div className="sheet-handle" aria-hidden="true"><span /></div>
           <header className="sheet-head">
-            {person.image ? (
-              <button className="snapshot" aria-label={`View full photo of ${person.name}`} onClick={() => setZoom(true)}>
+            {shots ? (
+              <PhotoStrip key={person.person_key} name={person.name} photos={shots} first={firstShot} onZoom={setZoom} />
+            ) : person.image ? (
+              <button className="snapshot" aria-label={`View full photo of ${person.name}`} onClick={() => setZoom(0)}>
                 <img src={person.image} alt="" width="102" height="134" />
               </button>
             ) : <div className="silhouette" />}
@@ -230,13 +240,8 @@ export default function BioSheet({ person, season, returnFocusTo, onClose, onPre
           </nav>
         )}
       </div>
-      {zoom && (
-        <Lightbox
-          thumb={person.image}
-          fullSrc={`/api/people/${person.person_key}/photo?season=${season.number}`}
-          name={person.name}
-          onClose={() => setZoom(false)}
-        />
+      {zoom != null && (
+        <Lightbox photos={lightPhotos} start={Math.min(zoom, lightPhotos.length - 1)} name={person.name} onClose={() => setZoom(null)} />
       )}
     </div>
   );

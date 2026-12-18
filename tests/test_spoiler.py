@@ -389,3 +389,36 @@ def test_search_ages_cover_only_the_seasons_the_household_may_see(seeded):
     assert [a["season"] for a in bob["ages"]] == [1]  # his season 2 appearance is a locked cast
     db.set_status(seeded, 2, "watched")
     assert [a["season"] for a in spoiler.search_people(seeded, 1, "bob")[0]["ages"]] == [1, 2]
+
+
+def give_photos(conn, name):
+    for row in conn.execute("SELECT a.id, a.season_number FROM appearances a JOIN people p ON p.id = a.person_id WHERE p.name = ?", (name,)).fetchall():
+        conn.execute("UPDATE appearances SET image_path = ? WHERE id = ?", (f"S{row['season_number']}-{name}.jpg", row["id"]))
+    conn.commit()
+
+
+def test_a_bio_lists_the_photos_from_every_season_whose_cast_may_be_shown(seeded):
+    give_photos(seeded, "Bob")
+    r = spoiler.get_bio(seeded, 1, pkey(seeded, "Bob"), 1, bio_loader)
+    assert [p["season"] for p in r["photos"]] == [1]  # season 2's cast is sealed until it is watched
+    assert "S2-Bob" not in json.dumps(r)
+    db.set_status(seeded, 2, "watched")
+    r = spoiler.get_bio(seeded, 1, pkey(seeded, "Bob"), 1, bio_loader)
+    assert [(p["season"], p["image"]) for p in r["photos"]] == [(1, "/img/S1-Bob.jpg"), (2, "/img/S2-Bob.jpg")]
+
+
+def test_a_photo_carries_its_season_title_only_when_that_season_is_watched(seeded):
+    give_photos(seeded, "Bob")
+    db.set_status(seeded, 1, "watched")
+    db.set_status(seeded, 2, "in_progress")
+    r = spoiler.get_bio(seeded, 1, pkey(seeded, "Bob"), 1, bio_loader)
+    titles = {p["season"]: p["title"] for p in r["photos"]}
+    assert titles.get(1) is not None
+
+
+def test_someone_with_one_season_has_one_photo_and_no_photo_means_none(seeded):
+    give_photos(seeded, "Alice")
+    assert len(spoiler.get_bio(seeded, 1, pkey(seeded, "Alice"), 1, bio_loader)["photos"]) == 1
+    seeded.execute("UPDATE appearances SET image_path = NULL WHERE person_id = (SELECT id FROM people WHERE name = 'Cara')")
+    seeded.commit()
+    assert spoiler.get_bio(seeded, 1, pkey(seeded, "Cara"), 1, bio_loader)["photos"] == []

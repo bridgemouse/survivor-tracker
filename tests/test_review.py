@@ -78,8 +78,9 @@ def test_the_story_of_a_watched_season_read_to_its_end_names_the_winner(watched)
     watched.execute("INSERT OR REPLACE INTO placements (appearance_id, finish_position) VALUES (?, 1)", (ann,))
     watched.commit()
     end = spoiler.story(watched, 1, 1)
-    first = end["entries"][0]
-    assert first["episode"] == 6 and first["items"][0]["kind"] == "winner" and first["items"][0]["person"]["name"] == "Ann Alpha"
+    finale = next(e for e in end["entries"] if e["episode"] == 3)  # the last episode with results; 4 to 6 have none
+    assert finale["items"][0]["kind"] == "winner" and finale["items"][0]["person"]["name"] == "Ann Alpha"
+    assert [e["episode"] for e in end["entries"]] == sorted((e["episode"] for e in end["entries"]), reverse=True)
     early = spoiler.story(watched, 1, 1, 3)  # an earlier episode does not tell it
     assert "winner" not in str(early)
 
