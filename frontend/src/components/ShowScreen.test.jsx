@@ -520,3 +520,58 @@ test('the Picks tab says when the season has no episode data', async () => {
   expect(screen.getByText('Episode data isn’t available for this season yet. Open settings and press Refresh data.')).toBeInTheDocument();
   expect(api.getGame).not.toHaveBeenCalled();
 });
+
+const review = (episode, extra = {}) => roster(episode, { review: true, end: 7, played: true, finished: false, ...extra });
+
+test('a watched season opens at the end of its finale with nothing to finish', async () => {
+  api.getWhosWho.mockResolvedValue(review(7));
+  api.getStory.mockResolvedValue(story(7));
+  api.getScores.mockResolvedValue(scores(7));
+  await open();
+  expect(api.getWhosWho).toHaveBeenCalledWith(4, null);
+  expect(screen.queryByRole('button', { name: /Finished episode/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Mark season watched/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Next episode' })).toBeDisabled();
+});
+
+test('stepping through a watched season reads that episode and never moves the household', async () => {
+  api.getWhosWho.mockImplementation((n, episode) => Promise.resolve(review(episode ?? 7)));
+  api.getStory.mockImplementation((n, episode) => Promise.resolve(story(episode ?? 7)));
+  api.getScores.mockImplementation((n, episode) => Promise.resolve(scores(episode ?? 7)));
+  await open();
+  await userEvent.click(screen.getByRole('button', { name: 'Previous episode' }));
+  expect(await screen.findByText('Episode 6')).toBeInTheDocument();
+  expect(api.getWhosWho).toHaveBeenLastCalledWith(4, 6);
+  expect(api.getStory).toHaveBeenLastCalledWith(4, 6);
+  expect(api.setEpisode).not.toHaveBeenCalled();
+});
+
+test('the Picks tab is there only where games were played', async () => {
+  api.getWhosWho.mockResolvedValue(review(7, { played: false }));
+  await open();
+  expect(screen.queryByRole('tab', { name: 'Picks' })).not.toBeInTheDocument();
+  expect(screen.getAllByRole('tab')).toHaveLength(3);
+});
+
+test('a saved Picks tab falls back to the cast where no games were played', async () => {
+  localStorage.setItem('survivor.tab', 'picks');
+  api.getWhosWho.mockResolvedValue(review(7, { played: false }));
+  await open();
+  expect(screen.getByRole('tab', { name: 'Cast' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('button', { name: /Ann Alpha/ })).toBeInTheDocument();
+});
+
+test('the Picks tab of a watched season shows the score and what was played, with nothing to vote on', async () => {
+  api.getWhosWho.mockResolvedValue(review(7));
+  api.getGame.mockResolvedValue({
+    review: true, data: 'ready', me: 1, members: [{ id: 1, name: 'Ann' }], tribes: [], open: false, steps: [], flags: {}, votes: {},
+    totals: { 1: 2 }, kinds: {},
+    history: [{ episode: 2, source: 'official', can_tap: false, steps: ['immunity'], reward: [], immunity: ['Tala'], exits: [], winner: null,
+      points: { 1: 2 }, votes: { 1: { immunity: { label: 'Tala', right: true } } } }],
+  });
+  await open();
+  await userEvent.click(screen.getByRole('tab', { name: 'Picks' }));
+  expect(await screen.findByRole('heading', { name: 'Episode 2' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Lock in my vote' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Finished episode/ })).not.toBeInTheDocument();
+});

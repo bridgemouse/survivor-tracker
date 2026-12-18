@@ -41,7 +41,7 @@ def test_an_unknown_season_is_404(client):
 
 
 def test_a_season_not_in_progress_is_409(tmp_path):
-    response = build(tmp_path, status="watched").get("/api/seasons/1/story")
+    response = build(tmp_path, status="unwatched").get("/api/seasons/1/story")
     assert response.status_code == 409 and response.json()["detail"] == "not_in_progress"
 
 

@@ -238,9 +238,10 @@ def create_app(db_path, images_dir, frontend_dir=None, runner=None, meta_path="s
         return spoiler.season_summary(conn, mine, number)
 
     @app.get("/api/seasons/{number}/whos-who")
-    def get_whos_who(number: int, conn=Depends(get_conn), mine=Depends(household)):
+    def get_whos_who(number: int, episode: Optional[int] = Query(None, ge=1, le=1000), conn=Depends(get_conn),
+                     mine=Depends(household)):
         try:
-            data = spoiler.whos_who(conn, mine, number)
+            data = spoiler.whos_who(conn, mine, number, episode)
         except spoiler.EpisodeError as exc:
             raise episode_refusal(exc) from None
         if data is None:
@@ -248,9 +249,10 @@ def create_app(db_path, images_dir, frontend_dir=None, runner=None, meta_path="s
         return data
 
     @app.get("/api/seasons/{number}/story")
-    def get_story(number: int, conn=Depends(get_conn), mine=Depends(household)):
+    def get_story(number: int, episode: Optional[int] = Query(None, ge=1, le=1000), conn=Depends(get_conn),
+                  mine=Depends(household)):
         try:
-            data = spoiler.story(conn, mine, number)
+            data = spoiler.story(conn, mine, number, episode)
         except spoiler.EpisodeError as exc:
             raise episode_refusal(exc) from None
         if data is None:
@@ -258,9 +260,10 @@ def create_app(db_path, images_dir, frontend_dir=None, runner=None, meta_path="s
         return data
 
     @app.get("/api/seasons/{number}/scores")
-    def get_scores(number: int, conn=Depends(get_conn), mine=Depends(household)):
+    def get_scores(number: int, episode: Optional[int] = Query(None, ge=1, le=1000), conn=Depends(get_conn),
+                   mine=Depends(household)):
         try:
-            data = spoiler.scores(conn, mine, number)
+            data = spoiler.scores(conn, mine, number, episode)
         except spoiler.EpisodeError as exc:
             raise episode_refusal(exc) from None
         if data is None:

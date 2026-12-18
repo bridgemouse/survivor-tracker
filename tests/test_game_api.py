@@ -120,7 +120,7 @@ def test_strangers_get_nothing_and_the_tools_cannot_play(app):
 def test_refusals_follow_the_other_episode_views(app):
     ann = signed_in(app, "Ann")
     assert ann.get("/api/seasons/99/game").status_code == 404
-    ann.put("/api/seasons/1/status", json={"status": "watched"})
+    ann.put("/api/seasons/1/status", json={"status": "unwatched"})
     res = ann.get("/api/seasons/1/game")
     assert (res.status_code, res.json()["detail"]) == (409, "not_in_progress")
 
@@ -163,3 +163,18 @@ def test_the_overall_score_is_the_household_s_and_needs_a_sign_in(app):
     res = ann.get("/api/score")
     assert res.status_code == 200 and res.json()["seasons"] == [] and res.json()["totals"] == {"1": 0}
     assert res.headers["cache-control"] == "no-store"
+
+
+def test_a_watched_season_is_read_back_over_http_and_cannot_be_moved(app):
+    ann = signed_in(app, "Ann")
+    ann.put("/api/seasons/1/status", json={"status": "watched"})
+    end = ann.get("/api/seasons/1/whos-who")
+    assert end.status_code == 200 and end.json()["review"] is True
+    early = ann.get("/api/seasons/1/whos-who?episode=1")
+    assert early.json()["episode"] == 1 and early.json()["end"] == end.json()["end"]
+    assert ann.get("/api/seasons/1/story?episode=2").status_code == 200
+    assert ann.get("/api/seasons/1/scores").status_code == 200
+    assert ann.get("/api/seasons/1/game").json()["review"] is True
+    assert ann.get("/api/seasons/1/whos-who?episode=0").status_code == 422
+    moved = ann.put("/api/seasons/1/episode", json={"episode": 2, "confirm": True})
+    assert (moved.status_code, moved.json()["detail"]) == (409, "not_in_progress")

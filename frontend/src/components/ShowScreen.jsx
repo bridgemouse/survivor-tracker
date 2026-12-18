@@ -69,13 +69,14 @@ export default function ShowScreen({ season, onClose, onChanged }) {
     try { window.localStorage.setItem(TAB_KEY, next); } catch { /* not remembered, nothing more */ }
   };
   const [board, setBoard] = useState(null);
+  const [viewEpisode, setViewEpisode] = useState(null); // an episode of a watched season being read back
 
   const close = useCallback(() => { if (!selected && !asking && !confirming) onClose(); }, [selected, asking, confirming, onClose]);
   const ref = useDialog(close);
   useWakeLock();
 
   const load = useCallback(async () => {
-    const all = () => Promise.all([getWhosWho(season.number), getStory(season.number), getScores(season.number)]);
+    const all = () => Promise.all([getWhosWho(season.number, viewEpisode), getStory(season.number, viewEpisode), getScores(season.number, viewEpisode)]);
     let [who, tale, totals] = await all();
     // The requests are separate; if the shared episode moved between them, ask again once.
     if (who && [tale, totals].some((r) => r && r.episode !== who.episode)) [who, tale, totals] = await all();
@@ -84,11 +85,12 @@ export default function ShowScreen({ season, onClose, onChanged }) {
     if (who?.finished) setComplete(true);
     setStory(tale);
     setBoard(totals);
-  }, [season.number]);
+  }, [season.number, viewEpisode]);
   const first = useCallback(() => { setFailed(false); load().catch(() => setFailed(true)); }, [load]);
   useEffect(() => { first(); }, [first]);
 
   async function go(target, confirm = false) {
+    if (data?.review) { setViewEpisode(target); return; } // reading back changes nothing but the view
     setBusy(true);
     setProblem(null);
     let result;
@@ -124,6 +126,9 @@ export default function ShowScreen({ season, onClose, onChanged }) {
   }
 
   const ready = data?.data === 'ready';
+  const review = Boolean(data?.review);
+  const tabs = review && !data.played ? TABS.filter(([id]) => id !== 'picks') : TABS;
+  const current = tabs.some(([id]) => id === tab) ? tab : 'cast'; // a saved Picks tab where no games were played
   // Set only when you have finished episodes whose results have not arrived.
   const through = data?.waiting?.through;
   const missing = through == null ? null
@@ -141,16 +146,16 @@ export default function ShowScreen({ season, onClose, onChanged }) {
   const choose = (person, trigger, source) =>
     setSelected({ key: person.person_key, trigger, person: source ? person : null });
   const onTabKey = (e) => {
-    const at = TABS.findIndex(([id]) => id === tab);
-    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: TABS.length - 1 }[e.key];
+    const at = tabs.findIndex(([id]) => id === current);
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[e.key];
     if (to === undefined) return;
     e.preventDefault();
-    const [next] = TABS[(to + TABS.length) % TABS.length];
+    const [next] = tabs[(to + tabs.length) % tabs.length];
     setTab(next);
     document.getElementById(`who-tab-${next}`)?.focus();
   };
 
-  const finish = (
+  const finish = review ? null : (
     <>
       {problem && <p className="error" role="alert">{problem}</p>}
       {complete ? (
@@ -172,18 +177,18 @@ export default function ShowScreen({ season, onClose, onChanged }) {
         <button className="icon-btn" aria-label="Back to home" onClick={onClose}><PrevIcon /></button>
         <h2>{season.title}</h2>
       </header>
-      {data && <EpisodeBar episode={data.episode} through={through} busy={busy || failed} onGo={go} />}
+      {data && <EpisodeBar episode={data.episode} through={through} busy={busy || failed} onGo={go} end={review ? data.end : null} />}
       {missing && <p className="who-waiting">{missing} results aren’t in yet. Showing through episode {through}.</p>}
       {ready && (
         <p className="visually-hidden" role="status">
-          {tab === 'cast' && `Showing episode ${data.episode}. ${data.tribes.reduce((n, t) => n + t.members.length, 0)} players left, ${data.out.length} out.`}
-          {tab === 'story' && `Showing episode ${data.episode}. ${storyCount} ${storyCount === 1 ? 'episode' : 'episodes'} in the story.`}
-          {tab === 'scores' && `Showing episode ${data.episode}. Scores for ${board?.players?.length ?? 0} players.`}
-          {tab === 'picks' && `Showing episode ${data.episode}. Votes and the household score.`}
+          {current === 'cast' && `Showing episode ${data.episode}. ${data.tribes.reduce((n, t) => n + t.members.length, 0)} players left, ${data.out.length} out.`}
+          {current === 'story' && `Showing episode ${data.episode}. ${storyCount} ${storyCount === 1 ? 'episode' : 'episodes'} in the story.`}
+          {current === 'scores' && `Showing episode ${data.episode}. Scores for ${board?.players?.length ?? 0} players.`}
+          {current === 'picks' && `Showing episode ${data.episode}. Votes and the household score.`}
           {missing && ` ${missing} results aren’t in yet.`}
         </p>
       )}
-      {ready && tab === 'picks' ? (
+      {ready && current === 'picks' ? (
         <div className="picks-panel" role="tabpanel" id="who-panel" aria-labelledby="who-tab-picks">
           <PicksPanel season={season.number} episode={data.episode} finish={finish} onMoved={load} />
         </div>
@@ -191,7 +196,7 @@ export default function ShowScreen({ season, onClose, onChanged }) {
         <>
       <div
         className="panel-body who-scroll show-body"
-        {...(data ? { role: 'tabpanel', id: 'who-panel', 'aria-labelledby': `who-tab-${tab}` } : {})}
+        {...(data ? { role: 'tabpanel', id: 'who-panel', 'aria-labelledby': `who-tab-${current}` } : {})}
       >
         {!data && !failed && <p className="muted">Loading…</p>}
         {failed && (
@@ -201,7 +206,7 @@ export default function ShowScreen({ season, onClose, onChanged }) {
           </p>
         )}
         {data && !ready && <p className="muted">{NOTICES[data.data]}</p>}
-        {ready && tab === 'cast' && (
+        {ready && current === 'cast' && (
           <div className="who-body">
             {data.tribes.map((t) => (
               <section key={t.name ?? 'none'} className="who-tribe">
@@ -225,14 +230,14 @@ export default function ShowScreen({ season, onClose, onChanged }) {
             )}
           </div>
         )}
-        {ready && tab === 'story' && (
+        {ready && current === 'story' && (
           <StoryList
             entries={story?.entries ?? []}
             episode={through != null ? through + 1 : data.episode}
             onSelect={(person, trigger) => choose(person, trigger, 'story')}
           />
         )}
-        {ready && tab === 'scores' && (
+        {ready && current === 'scores' && (
           <ScoreTable
             players={board?.players ?? []}
             episode={data.episode}
@@ -241,20 +246,18 @@ export default function ShowScreen({ season, onClose, onChanged }) {
           />
         )}
       </div>
-      <div className="panel-foot who-foot">
-        {finish}
-      </div>
+      {finish && <div className="panel-foot who-foot">{finish}</div>}
         </>
       )}
       {data && (
         <div className="show-tabs" role="tablist" aria-label={`${season.title} view`} onKeyDown={onTabKey}>
-          {TABS.map(([id, label, Icon]) => (
+          {tabs.map(([id, label, Icon]) => (
             <button
               key={id}
               id={`who-tab-${id}`}
               role="tab"
-              aria-selected={tab === id}
-              tabIndex={tab === id ? 0 : -1}
+              aria-selected={current === id}
+              tabIndex={current === id ? 0 : -1}
               className="show-tab"
               onClick={() => setTab(id)}
             >

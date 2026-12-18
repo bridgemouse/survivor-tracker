@@ -27,9 +27,11 @@ export const setStatus = (n, status) =>
     body: JSON.stringify({ status }),
   });
 export const getRoads = () => request('/api/roads');
-export const getWhosWho = (n) => request(`/api/seasons/${n}/whos-who`);
-export const getStory = (n) => request(`/api/seasons/${n}/story`);
-export const getScores = (n) => request(`/api/seasons/${n}/scores`);
+// A watched season can be read at any episode; one being watched is always read where the household is.
+const at = (episode) => (episode == null ? '' : `?episode=${episode}`);
+export const getWhosWho = (n, episode) => request(`/api/seasons/${n}/whos-who${at(episode)}`);
+export const getStory = (n, episode) => request(`/api/seasons/${n}/story${at(episode)}`);
+export const getScores = (n, episode) => request(`/api/seasons/${n}/scores${at(episode)}`);
 export const setEpisode = (n, episode, confirm = false) =>
   request(`/api/seasons/${n}/episode`, {
     method: 'PUT',

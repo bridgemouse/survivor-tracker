@@ -49,6 +49,8 @@ function Item({ item, onSelect }) {
       return <Challenge item={item} onSelect={onSelect} />;
     case 'exit':
       return <li><PersonButton person={item.person} onSelect={onSelect}>{item.person.name} {LEFT[item.how] ?? 'left'}</PersonButton></li>;
+    case 'winner':
+      return <li><PersonButton person={item.person} onSelect={onSelect}>{item.person.name} won Sole Survivor</PersonButton></li>;
     case 'return':
       return <li><PersonButton person={item.person} onSelect={onSelect}>{item.person.name} returned</PersonButton></li>;
     case 'move':

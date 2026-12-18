@@ -204,7 +204,8 @@ test('a season address typed into the open app opens that card, and a show leave
   await expect(header(2)).toHaveAttribute('aria-expanded', 'true');
 });
 
-test('who’s who is refused for a season that is not in progress', async ({ request }) => {
+test('who’s who is refused for a season that is neither being watched nor watched', async ({ request }) => {
+  await request.put('/api/seasons/1/status', { data: { status: 'unwatched' } });
   const res = await request.get('/api/seasons/1/whos-who');
   expect(res.status()).toBe(409);
 });

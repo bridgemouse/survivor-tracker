@@ -99,3 +99,15 @@ test.each([
   await screen.findByText('Alice');
   expect(screen.queryAllByText('Returnee season')).toHaveLength(count);
 });
+
+test('a watched season links to its story and scores; others do not', async () => {
+  api.getSeason.mockResolvedValue({ ...base, status: 'watched', cast });
+  const { unmount } = render(<SeasonDetail number={1} onStatusChanged={() => {}} />);
+  const link = await screen.findByRole('link', { name: 'Story and scores' });
+  expect(link).toHaveAttribute('href', '#watch/1');
+  unmount();
+  api.getSeason.mockResolvedValue({ ...base, status: 'in_progress', cast });
+  render(<SeasonDetail number={1} onStatusChanged={() => {}} />);
+  await screen.findByText('Alice');
+  expect(screen.queryByRole('link', { name: 'Story and scores' })).not.toBeInTheDocument();
+});

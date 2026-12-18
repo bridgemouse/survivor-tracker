@@ -384,7 +384,7 @@ def test_another_household_sees_none_of_it(season, pair):
 
 
 def test_the_game_is_refused_like_the_other_episode_views(season, pair):
-    db.set_status(season, 1, "watched")
+    db.set_status(season, 1, "unwatched")
     with pytest.raises(spoiler.EpisodeError):
         board(season, pair[0])
 

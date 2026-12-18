@@ -113,3 +113,10 @@ test('a team win lists the players under the prize', () => {
   expect(within(group).getByRole('button', { name: 'Hal Iver' })).toBeInTheDocument();
   expect(within(group).getByRole('button', { name: 'Kit Lowe' })).toBeInTheDocument();
 });
+
+test('the end of a watched season’s story says who won, and the name opens their bio', async () => {
+  const onSelect = vi.fn();
+  render(<StoryList entries={[{ episode: 13, items: [{ kind: 'winner', person: person('w', 'Win Ner') }] }]} episode={14} onSelect={onSelect} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Win Ner won Sole Survivor' }));
+  expect(onSelect).toHaveBeenCalled();
+});

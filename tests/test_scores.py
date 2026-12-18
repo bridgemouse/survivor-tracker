@@ -85,7 +85,7 @@ def test_an_unknown_season_is_none(conn):
 
 
 def test_a_season_not_in_progress_is_refused(conn):
-    make_season(conn, status="watched")
+    make_season(conn, status="unwatched")
     with pytest.raises(spoiler.EpisodeError):
         spoiler.scores(conn, 1, 1)
 
@@ -114,5 +114,5 @@ def test_the_endpoint_returns_the_board_uncached(tmp_path):
 def test_the_endpoint_refuses_like_the_others(tmp_path):
     missing = client(tmp_path).get("/api/seasons/9/scores")
     assert missing.status_code == 404 and missing.json()["detail"] == "season not found"
-    watched = client(tmp_path / "w", status="watched").get("/api/seasons/1/scores")
-    assert watched.status_code == 409 and watched.json()["detail"] == "not_in_progress"
+    unwatched = client(tmp_path / "w", status="unwatched").get("/api/seasons/1/scores")
+    assert unwatched.status_code == 409 and unwatched.json()["detail"] == "not_in_progress"

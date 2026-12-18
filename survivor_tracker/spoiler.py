@@ -547,23 +547,56 @@ def _roster_at(conn, household, number, episode):
     }
 
 
-def whos_who(conn, household, number):
-    """The cast as of the saved episode. None for an unknown season; EpisodeError unless in progress."""
+def _shown(conn, household, number, episode=None):
+    """(episode to show, waiting, finished, review) for a season, or None when there is no such season.
+
+    A season being watched shows where the household is. A watched season is read back: any episode, the end of the
+    finale by default, whatever the household's own position (which it never changes). Anything else is refused.
+    """
+    season = season_summary(conn, household, number)
+    if season is None:
+        return None
+    if season["status"] == "watched" and not season["locked"]:
+        complete, last = data_span(conn, number)
+        if last is None:
+            return 1, None, False, True
+        end = last + 1 if complete == 1 else last  # past the last episode: the season is over
+        shown = end if episode is None else min(max(episode, 1), end)
+        return shown, None, complete == 1 and shown == last + 1, True
     if _in_progress(conn, household, number) is None:
         return None
-    episode, waiting, finished = _view(conn, household, number)
+    return (*_view(conn, household, number), False)
+
+
+def _review_facts(conn, household, number):
+    """What the screens of a watched season need besides the episode: where it ends, and whether games were played."""
+    complete, last = data_span(conn, number)
+    end = None if last is None else (last + 1 if complete == 1 else last)
+    played = conn.execute("SELECT 1 FROM votes v JOIN viewers w ON w.id = v.viewer_id "
+                          "WHERE w.household_id = ? AND v.season_number = ? LIMIT 1", (household, number)).fetchone()
+    return {"review": True, "end": end, "played": played is not None}
+
+
+def whos_who(conn, household, number, episode=None):
+    """The cast as of the saved episode (or, for a watched season, the one asked for). None for an unknown season."""
+    shown = _shown(conn, household, number, episode)
+    if shown is None:
+        return None
+    episode, waiting, finished, review = shown
+    extra = _review_facts(conn, household, number) if review else {}
     state = _data_state(conn, number)
     if state != "ready":
-        return {"episode": episode, "data": state or "missing", "tribes": [], "out": []}
-    return {"episode": episode, "data": "ready", "waiting": waiting, "finished": finished,
-            **_roster_at(conn, household, number, episode)}
+        return {"episode": episode, "data": state or "missing", "tribes": [], "out": [], **extra}
+    return {"episode": episode, "data": "ready", "waiting": waiting, "finished": finished and not review,
+            **_roster_at(conn, household, number, episode), **extra}
 
 
-def scores(conn, household, number):
-    """Each player's totals over the finished episodes. None for an unknown season; EpisodeError unless in progress."""
-    if _in_progress(conn, household, number) is None:
+def scores(conn, household, number, episode=None):
+    """Each player's totals over the finished episodes. None for an unknown season."""
+    shown = _shown(conn, household, number, episode)
+    if shown is None:
         return None
-    episode, waiting, _ = _view(conn, household, number)
+    episode, waiting, _, _ = shown
     state = _data_state(conn, number)
     if state != "ready":
         return {"episode": episode, "data": state or "missing", "tallied": False, "players": []}
@@ -896,12 +929,26 @@ def _story_at(conn, household, number, episode):
     return entries
 
 
-def story(conn, household, number):
-    """The log of finished episodes. None for an unknown season; EpisodeError unless in progress."""
-    if _in_progress(conn, household, number) is None:
+def story(conn, household, number, episode=None):
+    """The log of finished episodes. None for an unknown season."""
+    shown = _shown(conn, household, number, episode)
+    if shown is None:
         return None
-    episode, waiting, _ = _view(conn, household, number)
+    episode, waiting, finished, review = shown
     state = _data_state(conn, number)
     if state != "ready":
         return {"episode": episode, "data": state or "missing", "entries": []}
-    return {"episode": episode, "data": "ready", "waiting": waiting, "entries": _story_at(conn, household, number, episode)}
+    entries = _story_at(conn, household, number, episode)
+    if review and finished:  # a watched season read to its end: the story ends with who won
+        winner = conn.execute(
+            "SELECT pl.appearance_id FROM placements pl JOIN appearances a ON a.id = pl.appearance_id "
+            "WHERE a.season_number = ? AND pl.finish_position = 1", (number,)).fetchone()
+        person = _season_people(conn, household, number).get(winner["appearance_id"]) if winner else None
+        if person is not None:
+            last = episode - 1
+            item = {"kind": "winner", "person": person}
+            if entries and entries[0]["episode"] == last:
+                entries[0]["items"].insert(0, item)
+            else:
+                entries.insert(0, {"episode": last, "items": [item]})
+    return {"episode": episode, "data": "ready", "waiting": waiting, "entries": entries}

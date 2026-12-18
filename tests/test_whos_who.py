@@ -87,8 +87,8 @@ def test_a_season_that_is_not_in_progress_is_refused(conn):
     assert err.value.code == "not_in_progress"
 
 
-def test_a_watched_season_is_refused(conn):
-    make_season(conn, status="watched")
+def test_an_unwatched_season_is_refused(conn):
+    make_season(conn, status="unwatched")
     with pytest.raises(spoiler.EpisodeError):
         spoiler.whos_who(conn, 1, 1)
 

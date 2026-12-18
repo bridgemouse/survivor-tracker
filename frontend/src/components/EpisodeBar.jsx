@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { NextIcon, PrevIcon } from './icons';
 
-export default function EpisodeBar({ episode, through, busy, onGo }) {
+// `end` is set for a watched season, which is read back: any episode up to it, and nothing to skip ahead to.
+export default function EpisodeBar({ episode, through, busy, onGo, end = null }) {
   const [open, setOpen] = useState(false);
   const [skip, setSkip] = useState('');
   const [ask, setAsk] = useState(null);
@@ -22,7 +23,9 @@ export default function EpisodeBar({ episode, through, busy, onGo }) {
     else finish(target);
   }
 
-  const earlier = Array.from({ length: episode - 1 }, (_, i) => i + 1);
+  const earlier = end != null
+    ? Array.from({ length: end }, (_, i) => i + 1).filter((n) => n !== episode)
+    : Array.from({ length: episode - 1 }, (_, i) => i + 1);
   return (
     <>
       <div className="ep-bar">
@@ -31,13 +34,13 @@ export default function EpisodeBar({ episode, through, busy, onGo }) {
           <strong>Episode {episode}</strong>
           <span>{episode > 1 ? `Shows everything through episode ${through ?? episode - 1}` : 'Shows the cast before the first episode'}</span>
         </button>
-        <button className="icon-btn" aria-label="Next episode" disabled={busy} onClick={() => onGo(episode + 1)}><NextIcon /></button>
+        <button className="icon-btn" aria-label="Next episode" disabled={busy || (end != null && episode >= end)} onClick={() => onGo(episode + 1)}><NextIcon /></button>
       </div>
       {open && (
         <div className="ep-picker">
           {earlier.length > 0 && (
             <>
-              <p className="muted">Go back to</p>
+              <p className="muted">{end != null ? 'Go to' : 'Go back to'}</p>
               <div className="ep-numbers">
                 {earlier.map((n) => (
                   <button key={n} className="chip" aria-label={`Episode ${n}`} onClick={() => finish(n)}>{n}</button>
@@ -45,11 +48,11 @@ export default function EpisodeBar({ episode, through, busy, onGo }) {
               </div>
             </>
           )}
-          <form onSubmit={submit}>
+          {end == null && <form onSubmit={submit}>
             <label htmlFor="skip-ahead">Skip ahead to episode</label>
             <input id="skip-ahead" name="episode" inputMode="numeric" pattern="[0-9]*" enterKeyHint="go" autoComplete="off" autoCorrect="off" spellCheck={false} value={skip} onChange={(e) => setSkip(e.target.value)} />
             <button className="chip">Go</button>
-          </form>
+          </form>}
           {ask && (
             <div className="ep-ask" role="alert">
               <p>Skip ahead to episode {ask}? That shows who has left through episode {ask - 1}.</p>

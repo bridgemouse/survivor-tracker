@@ -131,7 +131,7 @@ def test_an_unknown_season_is_none(conn):
 
 
 def test_a_season_not_in_progress_is_refused(conn):
-    make_season(conn, status="watched")
+    make_season(conn, status="unwatched")
     with pytest.raises(spoiler.EpisodeError) as refused:
         spoiler.story(conn, 1, 1)
     assert refused.value.code == "not_in_progress"

@@ -361,8 +361,20 @@ def _live_entry(episode, steps, done, step_out, now, names):
     }
 
 
+def _review_board(conn, household, viewer_id, number):
+    """The Picks tab of a watched season: what was played and the score, with nothing left to vote on."""
+    members = _members(conn, household)
+    history, totals, kinds = _watched_score(conn, household, number, members)
+    return {"episode": None, "data": "ready", "review": True, "me": viewer_id, "members": members, "tribes": [],
+            "open": False, "steps": [], "flags": {}, "votes": {}, "official": True, "history": history,
+            "totals": totals, "kinds": kinds, "undo": None}
+
+
 def board(conn, household, viewer_id, number):
     """Everything the Picks tab shows. None for an unknown season; spoiler.EpisodeError unless in progress."""
+    summary = spoiler.season_summary(conn, household, number)
+    if summary is not None and summary["status"] == "watched" and not summary["locked"]:
+        return _review_board(conn, household, viewer_id, number)
     base = spoiler.voting_board(conn, household, number)
     if base is None:
         return None

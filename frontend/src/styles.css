@@ -499,3 +499,5 @@ select { width:100%; background:var(--lagoon); border:1px solid var(--reef-line)
 .step-table th, .step-table td { padding:6px 4px; text-align:center; border-bottom:1px solid var(--reef-line); font-size:.9rem; }
 .step-table thead th { font-weight:400; color:var(--mist); font-size:.9rem; }
 .step-table tbody th { text-align:left; font-weight:400; color:var(--foam); }
+.review-link { display:inline-flex; align-items:center; min-height:44px; margin:8px 0 10px; padding:0 18px; border:1px solid var(--reef-line); border-radius:999px; color:var(--foam); text-decoration:none; font:700 1.05rem/1 var(--display); }
+.review-link:active { background:var(--reef); }

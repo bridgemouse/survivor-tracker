@@ -115,6 +115,15 @@ export default function PicksPanel({ season, episode, finish, onMoved }) {
     );
   }
 
+  // A watched season: what was played and the score, with nothing left to vote on.
+  if (game.review) {
+    return (
+      <div className="panel-body who-scroll show-body">
+        <Scoreboard game={game} onTap={() => {}} />
+      </div>
+    );
+  }
+
   const { me, steps, members } = game;
   const name = (m) => (m.id === me ? 'You' : m.name);
   const switcher = (

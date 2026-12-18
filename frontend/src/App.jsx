@@ -54,7 +54,7 @@ export default function App() {
   const reload = useCallback(() => { setStamp((n) => n + 1); return load(); }, [load]);
   const closeSettings = useCallback(() => { setSettings(false); reload(); }, [reload]);
 
-  const showing = seasons.find((s) => s.number === route.number && s.status === 'in_progress' && !s.locked);
+  const showing = seasons.find((s) => s.number === route.number && (s.status === 'in_progress' || s.status === 'watched') && !s.locked);
   const { number: openNumber, close: closeRoute } = route;
 
   // An address for a season that is not being watched (or is locked) goes back to the home screen.
@@ -115,7 +115,7 @@ export default function App() {
   const titleOf = (number) => seasons.find((s) => s.number === number)?.title ?? null;
   const logoOf = (number) => seasons.find((s) => s.number === number)?.logo ?? null;
   return (
-    <SeasonNav.Provider value={{ jump, titleOf, logoOf }}>
+    <SeasonNav.Provider value={{ jump, titleOf, logoOf, opened: route.opened }}>
     <div className="app">
       <header ref={top}>
         <div className={searchOpen ? 'masthead searching' : 'masthead'}>

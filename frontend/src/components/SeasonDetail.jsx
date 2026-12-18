@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
 import { getSeason } from '../api';
 import CastWithSheet from './CastWithSheet';
 import StatusControl from './StatusControl';
 import WinnerReveal from './WinnerReveal';
+import { SeasonNav } from '../nav';
 import { Urn } from './art';
 
 export default function SeasonDetail({ number, onStatusChanged }) {
@@ -11,6 +12,7 @@ export default function SeasonDetail({ number, onStatusChanged }) {
   const [actionError, setActionError] = useState(null);
   const [winner, setWinner] = useState(null);
   const closeReveal = useCallback(() => setWinner(null), []);
+  const { opened } = useContext(SeasonNav);
 
   useEffect(() => {
     let live = true;
@@ -45,6 +47,9 @@ export default function SeasonDetail({ number, onStatusChanged }) {
         </div>
       ) : (
         <CastWithSheet season={season} />
+      )}
+      {season.status === 'watched' && !season.locked && (
+        <a className="review-link" href={`#watch/${number}`} onClick={opened}>Story and scores</a>
       )}
       <StatusControl number={number} status={season.status} onChanged={changed} />
       {actionError && <p className="error">{actionError}</p>}

@@ -78,3 +78,14 @@ test('nothing happens for a blank or current number', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Go' }));
   expect(onGo).not.toHaveBeenCalled();
 });
+
+test('a watched season is read back: every episode is reachable, the last is the end, nothing to skip ahead to', async () => {
+  const onGo = vi.fn();
+  render(<EpisodeBar episode={7} busy={false} onGo={onGo} end={7} />);
+  expect(screen.getByRole('button', { name: 'Next episode' })).toBeDisabled();
+  await userEvent.click(screen.getByRole('button', { name: /Episode 7/ }));
+  expect(screen.getByText('Go to')).toBeInTheDocument();
+  expect(screen.queryByLabelText('Skip ahead to episode')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Episode 3' }));
+  expect(onGo).toHaveBeenCalledWith(3);
+});
