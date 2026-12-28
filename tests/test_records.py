@@ -22,7 +22,7 @@ def book(conn):
     for name in PEOPLE:
         conn.execute("INSERT INTO people (name, wiki_title) VALUES (?, ?)", (name, name))
     people = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM people")}
-    for number, cast in ((1, PEOPLE), (2, ["Ann Alpha", "Ben Beta"]), (3, ["Ann Alpha", "Ben Beta"])):
+    for number, cast in ((1, PEOPLE), (2, ["Ann Alpha", "Ben Beta"]), (3, PEOPLE)):
         for name in cast:
             cur = conn.execute("INSERT INTO appearances (season_number, person_id, age) VALUES (?, ?, 30)",
                                (number, people[name]))
@@ -43,7 +43,22 @@ def book(conn):
     conn.execute("INSERT INTO roster_events (appearance_id, episode, kind) VALUES (?, 5, 'out')", (ids[1, "Cy Gamma"],))
     conn.execute("INSERT INTO placements (appearance_id, finish_position) VALUES (?, 1)", (ids[1, "Ann Alpha"],))
     conn.execute("INSERT INTO placements (appearance_id, finish_position) VALUES (?, 3)", (ids[1, "Cy Gamma"],))
-    conn.execute("INSERT INTO placements (appearance_id, finish_position) VALUES (?, 2)", (ids[3, "Ben Beta"],))
+    conn.execute("INSERT INTO placements (appearance_id, finish_position) VALUES (?, 1)", (ids[3, "Ben Beta"],))
+    conn.execute("INSERT INTO placements (appearance_id, finish_position) VALUES (?, 2)", (ids[3, "Ann Alpha"],))
+    conn.execute("INSERT INTO placements (appearance_id, finish_position) VALUES (?, 2)", (ids[1, "Ben Beta"],))
+
+    def jury(number, juror, finalist, vote):
+        conn.execute("INSERT INTO jury_votes (season_number, juror_id, finalist_id, vote) VALUES (?, ?, ?, ?)",
+                     (number, ids[number, juror], ids[number, finalist], vote))
+
+    # Season 1: Ann beats Ben 2 to 0. Season 3: Ben and Ann tie 1 to 1.
+    for juror in ("Cy Gamma", "Dee Delta"):
+        jury(1, juror, "Ann Alpha", 1)
+        jury(1, juror, "Ben Beta", 0)
+    jury(3, "Cy Gamma", "Ben Beta", 1)
+    jury(3, "Cy Gamma", "Ann Alpha", 0)
+    jury(3, "Dee Delta", "Ann Alpha", 1)
+    jury(3, "Dee Delta", "Ben Beta", 0)
     conn.commit()
     return conn
 
@@ -144,3 +159,53 @@ def test_every_entry_says_which_season_a_tap_on_the_name_opens(book):
     assert career[0]["bio_season"] == {"number": 3, "title": "Season 3 title"}  # their latest season
     one_season = record(data, "immunity-season")["entries"][0]
     assert one_season["bio_season"]["number"] == one_season["season"]
+
+
+def test_the_final_tribal_council_is_a_record_only_for_watched_seasons(book):
+    data = spoiler.record_data(book, 1)
+    assert [f["season"] for f in data["finals"]] == [1]
+    assert names(record(data, "jury-margin")) == [("Ann Alpha", 2)]
+    assert record(data, "jury-margin")["entries"][0]["detail"] == "S1 Season 1 title, 2 to 0"
+    assert names(record(data, "jury-unanimous")) == [("Ann Alpha", 2)]
+    assert names(record(data, "jury-closest")) == [("Ann Alpha", 2)]
+    assert names(record(data, "shut-out")) == [("Ben Beta", 1)]
+    assert "Season 3 title" not in str(record(data, "jury-closest"))
+
+
+def test_with_spoilers_off_the_closest_final_is_a_tie_and_still_shows_its_season(book):
+    data = spoiler.record_data(book, 1, reveal=True)
+    closest = record(data, "jury-closest")["entries"][0]
+    assert closest["label"] == "Tied" and closest["value"] == 0 and closest["season"] == 3
+    assert names(record(data, "jury-votes-career")) == [("Ann Alpha", 3), ("Ben Beta", 1)]
+
+
+def test_a_final_with_nobody_voted_on_is_left_out(book):
+    book.execute("DELETE FROM jury_votes")
+    book.commit()
+    data = spoiler.record_data(book, 1)
+    assert data["finals"] == [] and record(data, "jury-margin")["entries"] == []
+
+
+def juror(name, votes, winner):
+    return {"person_key": name.lower(), "name": name, "image": None, "for": winner}
+
+
+def test_jurors_are_ranked_by_how_often_they_backed_the_winner_only_after_enough_juries():
+    def final(season, winner, jurors):
+        winner_row = {"person_key": winner, "name": winner.title(), "image": None, "votes": sum(1 for j in jurors if j == winner), "finish": 1}
+        other = {"person_key": "other", "name": "Other", "image": None, "votes": sum(1 for j in jurors if j != winner), "finish": 2}
+        return {"season": season, "finalists": [winner_row, other],
+                "jurors": [juror(f"J{i}", 1, j) for i, j in enumerate(jurors)]}
+    # J0 backs the winner every time, J1 never, J2 once; only three juries each
+    finals = [final(1, "w1", ["w1", "other", "w1"]), final(2, "w2", ["w2", "other", "other"]), final(3, "w3", ["w3", "other", "other"])]
+    data = {"seasons": [{"number": n, "title": f"T{n}"} for n in (1, 2, 3)], "players": [], "episodes": [], "finals": finals}
+    best = records.build(data)["records"]
+    with_winner = next(r for r in best if r["id"] == "jury-with-winner")
+    assert [(e["name"], e["label"]) for e in with_winner["entries"]] == [("J0", "100%"), ("J2", "33%"), ("J1", "0%")]
+    against = next(r for r in best if r["id"] == "jury-against-winner")
+    assert [e["name"] for e in against["entries"]] == ["J1", "J2", "J0"]
+
+
+def test_no_two_records_share_an_id(book):
+    ids = [r["id"] for r in records.build(spoiler.record_data(book, 1, reveal=True))["records"]]
+    assert len(ids) == len(set(ids))

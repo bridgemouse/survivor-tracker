@@ -4,9 +4,9 @@ import { getRecords } from '../api';
 import useDialog from '../useDialog';
 import BioSheet from './BioSheet';
 import ConfirmSpoilers from './ConfirmSpoilers';
-import { PrevIcon, ScoresIcon, StoryIcon } from './icons';
+import { PicksIcon, PrevIcon, ScoresIcon, StoryIcon } from './icons';
 
-const TABS = [['players', 'Players', ScoresIcon], ['votes', 'Votes', StoryIcon]];
+const TABS = [['players', 'Players', ScoresIcon], ['votes', 'Votes', StoryIcon], ['finales', 'Finales', PicksIcon]];
 const SHOWN = 5; // entries before "See all"
 
 function Record({ record, onPerson }) {

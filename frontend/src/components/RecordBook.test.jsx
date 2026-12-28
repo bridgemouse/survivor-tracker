@@ -20,6 +20,8 @@ const watchedOnly = {
     { id: 'seasons-most', tab: 'players', title: 'Most seasons played', blurb: '', entries: [] },
     { id: 'votes-episode', tab: 'votes', title: 'Most votes against in one episode', blurb: '',
       entries: [entry(1, 'Vee', 5, { season: 2, episode: 4, detail: 'S2 Two, episode 4, stayed' })] },
+    { id: 'jury-margin', tab: 'finales', title: 'Biggest win at the final tribal council', blurb: 'Votes for the winner, minus the next finalist.',
+      entries: [entry(1, 'Win', 7, { season: 2, detail: 'S2 Two, 7 to 0' })] },
   ],
 };
 const everything = { ...watchedOnly, revealed: true, seasons: 5 };
@@ -123,4 +125,14 @@ test('the home card stays away when there are no seasons yet', async () => {
   const { container } = render(<RecordBookCard stamp={0} onOpen={() => {}} />);
   await vi.waitFor(() => expect(api.getRecords).toHaveBeenCalled());
   expect(container).toBeEmptyDOMElement();
+});
+
+
+test('the finales tab holds the final tribal council records', async () => {
+  open();
+  await screen.findByRole('region', { name: 'Most individual immunity wins' });
+  await userEvent.click(screen.getByRole('tab', { name: 'Finales' }));
+  const record = screen.getByRole('region', { name: 'Biggest win at the final tribal council' });
+  expect(within(record).getByText('S2 Two, 7 to 0')).toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Most votes against in one episode' })).not.toBeInTheDocument();
 });

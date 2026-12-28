@@ -185,7 +185,7 @@ def test_the_record_book_counts_only_watched_seasons_unless_a_person_turns_spoil
     ann.put("/api/seasons/1/status", json={"status": "watched"})
     on = ann.get("/api/records")
     assert on.status_code == 200 and on.json()["revealed"] is False and on.json()["seasons"] == 1
-    assert {r["tab"] for r in on.json()["records"]} == {"players", "votes"}
+    assert {r["tab"] for r in on.json()["records"]} == {"players", "votes", "finales"}
     assert on.headers["cache-control"] == "no-store"
     off = ann.get("/api/records?spoilers=off")
     assert off.status_code == 200 and off.json()["revealed"] is True

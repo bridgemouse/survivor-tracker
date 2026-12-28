@@ -184,6 +184,14 @@ CREATE TABLE IF NOT EXISTS challenge_wins (
   appearance_id INTEGER REFERENCES appearances(id) ON DELETE CASCADE,
   CHECK ((tribe_key IS NULL) != (appearance_id IS NULL))
 );
+-- The final tribal council: one row per juror and finalist, vote 1 where the juror voted for that finalist.
+CREATE TABLE IF NOT EXISTS jury_votes (
+  season_number INTEGER NOT NULL REFERENCES seasons(number) ON DELETE CASCADE,
+  juror_id INTEGER NOT NULL REFERENCES appearances(id) ON DELETE CASCADE,
+  finalist_id INTEGER NOT NULL REFERENCES appearances(id) ON DELETE CASCADE,
+  vote INTEGER NOT NULL CHECK (vote IN (0, 1)),
+  PRIMARY KEY (juror_id, finalist_id)
+);
 CREATE TABLE IF NOT EXISTS player_tallies (
   season_number INTEGER NOT NULL REFERENCES seasons(number) ON DELETE CASCADE,
   episode INTEGER NOT NULL,

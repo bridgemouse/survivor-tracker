@@ -869,7 +869,7 @@ def record_data(conn, household, reveal=False):
     seasons = [dict(r) for r in conn.execute(
         f"SELECT s.number, s.title FROM seasons s JOIN {WATCH} w ON w.season_number = s.number "
         "WHERE w.status = 'watched' OR ? ORDER BY s.number", (household, int(reveal)))]
-    out = {"seasons": seasons, "total_seasons": total, "revealed": bool(reveal), "players": [], "episodes": []}
+    out = {"seasons": seasons, "total_seasons": total, "revealed": bool(reveal), "players": [], "episodes": [], "finals": []}
     numbers = [s["number"] for s in seasons]
     if not numbers:
         return out
@@ -903,7 +903,39 @@ def record_data(conn, household, reveal=False):
                 "person_key": p["person_key"], "name": p["name"], "image": p["image"], "season": p["season"],
                 "episode": t["episode"], "votes": t["votes_against"], "left": (t["appearance_id"], t["episode"]) in exits})
     out["players"] = list(people.values())
+    out["finals"] = _finals(conn, numbers, people)
     return out
+
+
+def _finals(conn, numbers, people):
+    """The final tribal council of each season counted: {season, finalists: [person + votes + finish], jurors}.
+
+    A juror's row says who they voted for (`for`, a person key), so a record can ask who backed the winner.
+    """
+    marks = ",".join("?" * len(numbers))
+    by_season = {}
+    for r in conn.execute(
+        "SELECT season_number, juror_id, finalist_id, vote FROM jury_votes "
+        f"WHERE season_number IN ({marks}) ORDER BY season_number", numbers
+    ):
+        if r["juror_id"] not in people or r["finalist_id"] not in people:
+            continue
+        final = by_season.setdefault(r["season_number"], {"votes": {}, "jurors": {}})
+        final["votes"].setdefault(r["finalist_id"], 0)
+        final["votes"][r["finalist_id"]] += r["vote"]
+        if r["vote"]:
+            final["jurors"][r["juror_id"]] = r["finalist_id"]
+        else:
+            final["jurors"].setdefault(r["juror_id"], None)
+    finals = []
+    for season, final in by_season.items():
+        person = lambda i: {k: people[i][k] for k in ("person_key", "name", "image")}
+        finals.append({
+            "season": season,
+            "finalists": [{**person(i), "votes": v, "finish": people[i]["finish"]} for i, v in final["votes"].items()],
+            "jurors": [{**person(j), "for": people[f]["person_key"] if f else None} for j, f in final["jurors"].items()],
+        })
+    return finals
 
 
 def _by_name(person):

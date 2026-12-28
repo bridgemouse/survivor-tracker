@@ -26,7 +26,14 @@ A tap on a name opens their bio on the season of the record, or their latest cou
 `GET /api/records?spoilers=on|off`. A "Record book" card on the home screen, under the household score, links to
 `#records`, a full screen with Players and Votes tabs.
 
+## Delivery 2: finales (from survivoR's jury_votes)
+
+The importer stores each juror's vote for each finalist (`jury_votes`). Finales tab: biggest win at the final tribal
+council, the closest (a tie included), winners of every jury vote, most jury votes in one final and without winning,
+most over a career, most finals with none, and how often a juror backed the winner (at least three juries). They count
+the same seasons as the rest, so with protection on a season's jury is told only once it is watched.
+
 ## Later
 
-Finale and jury records (needs survivoR's `jury_votes`), season records (`season_summary`, `viewers`,
+Season records (`season_summary`, `viewers`,
 `confessionals`) and advantage records (`advantage_details`, `advantage_movement`).

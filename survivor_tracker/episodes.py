@@ -9,7 +9,7 @@ from collections import Counter, defaultdict
 import httpx
 
 BASE = "https://raw.githubusercontent.com/doehm/survivoR/master/dev/json/"
-FILES = ("castaways", "boot_mapping", "tribe_mapping", "episodes", "challenge_results", "vote_history")
+FILES = ("castaways", "boot_mapping", "tribe_mapping", "episodes", "challenge_results", "vote_history", "jury_votes")
 TALLY_COLUMNS = ("immunity_wins", "reward_wins", "votes_against", "right_votes", "counted_votes")
 OFF_THE_TRIBES = ("Redemption Island", "Edge of Extinction")
 USER_AGENT = "survivor-tracker/0.1 (+https://github.com/bridgemouse/survivor-tracker)"
@@ -314,6 +314,14 @@ def import_season(conn, number, data):
         [(number, episode, person_of[cid], *(counts[c] for c in TALLY_COLUMNS))
          for (episode, cid), counts in tallies(season_rows["challenge_results"], season_rows["vote_history"]).items()
          if cid in person_of])
+
+    # The final tribal council: each juror's vote for or against each finalist.
+    conn.execute("DELETE FROM jury_votes WHERE season_number = ?", (number,))
+    conn.executemany(
+        "INSERT OR REPLACE INTO jury_votes (season_number, juror_id, finalist_id, vote) VALUES (?, ?, ?, ?)",
+        [(number, person_of[r["castaway_id"]], person_of[r["finalist_id"]], int(bool(r.get("vote"))))
+         for r in data.get("jury_votes", ()) if r["season"] == number
+         and r.get("castaway_id") in person_of and r.get("finalist_id") in person_of])
 
     state = "incomplete" if unmatched else "ready"
     conn.execute(

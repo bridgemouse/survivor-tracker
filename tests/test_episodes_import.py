@@ -498,3 +498,35 @@ def test_without_finalists_in_the_data_nobody_is_marked_out_of_the_last_episode(
         r.pop("finalist", None)
     episodes.import_season(conn, 1, data)
     assert events(conn, "roster_events", ids["Ben Beta"]) == [] and events(conn, "roster_events", ids["Ann Alpha"]) == []
+
+
+def test_the_jury_votes_are_stored_for_the_matched_players_and_replaced_on_a_second_import(seeded):
+    conn, ids = seeded
+    conn.execute("INSERT INTO people (name, wiki_title) VALUES ('Eli Eps', 'Eli Eps')")
+    pid = conn.execute("SELECT id FROM people WHERE name = 'Eli Eps'").fetchone()["id"]
+    ids["Eli Eps"] = conn.execute("INSERT INTO appearances (season_number, person_id, age) VALUES (1, ?, 34)", (pid,)).lastrowid
+    conn.commit()
+
+    def vote(juror, finalist, value):
+        return {"season": 1, "version": "US", "castaway_id": juror, "finalist_id": finalist, "vote": value}
+
+    data = finale_data()
+    data["jury_votes"] = [vote("C3", "C1", 1), vote("C3", "C2", 0), vote("C5", "C1", 0), vote("C5", "C2", 1),
+                          vote("C9", "C1", 1)]  # a juror the cast does not have is left out
+    episodes.import_season(conn, 1, data)
+    rows = {(r["juror_id"], r["finalist_id"]): r["vote"] for r in conn.execute("SELECT * FROM jury_votes")}
+    assert rows == {(ids["Cy Gamma"], ids["Ann Alpha"]): 1, (ids["Cy Gamma"], ids["Ben Beta"]): 0,
+                    (ids["Eli Eps"], ids["Ann Alpha"]): 0, (ids["Eli Eps"], ids["Ben Beta"]): 1}
+    data["jury_votes"] = [vote("C3", "C1", 0)]
+    episodes.import_season(conn, 1, data)
+    assert conn.execute("SELECT COUNT(*) FROM jury_votes").fetchone()[0] == 1
+
+
+def test_a_season_without_a_jury_file_keeps_working(seeded):
+    conn, _ = seeded
+    assert episodes.import_season(conn, 1, finale_data()) == "ready"
+    assert conn.execute("SELECT COUNT(*) FROM jury_votes").fetchone()[0] == 0
+
+
+def test_the_jury_file_is_downloaded_with_the_others():
+    assert "jury_votes" in episodes.FILES

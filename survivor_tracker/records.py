@@ -8,8 +8,9 @@ from collections import defaultdict
 TOP = 25          # a list shows this many, and anyone tied with the last of them
 LIMIT = 50        # and never more than this many
 MIN_VOTES = 15    # votes that counted, before an accuracy is worth ranking
+MIN_JURIES = 3    # times on a jury, before how they voted is worth ranking
 
-TABS = (("players", "Players"), ("votes", "Votes"))
+TABS = (("players", "Players"), ("votes", "Votes"), ("finales", "Finales"))
 
 
 def _rank(entries, high=True):
@@ -37,7 +38,7 @@ def _season_label(seasons, number):
 def build(data):
     """{"records": [...]} from {"seasons", "players", "episodes"}; each record has an id, tab, title, unit and entries."""
     seasons = {s["number"]: s["title"] for s in data["seasons"]}
-    players, episodes = data["players"], data["episodes"]
+    players, episodes, finals = data["players"], data["episodes"], data.get("finals", [])
 
     def who(row):
         return {"person_key": row["person_key"], "name": row["name"], "image": row.get("image")}
@@ -114,4 +115,74 @@ def build(data):
     add("votes", "no-wrong-votes", "Most votes cast without a wrong one", "In one season, every counted vote right.",
         [entry(p, p["counted"], str(p["counted"]), p["season"], detail=_season_label(seasons, p["season"]))
          for p in players if p["counted"] >= 3 and p["right"] == p["counted"]])
+
+    # Finales: each season's final tribal council, read as the winner against the rest of the finalists.
+    results = []
+    for f in finals:
+        ranked = sorted(f["finalists"], key=lambda x: (-x["votes"], x["finish"] or 99, x["name"].casefold()))
+        winner = next((x for x in f["finalists"] if x["finish"] == 1), ranked[0] if ranked else None)
+        if winner is None or len(f["finalists"]) < 2:
+            continue
+        rest = [x for x in f["finalists"] if x is not winner]
+        second = max(rest, key=lambda x: x["votes"])
+        results.append({"final": f, "winner": winner, "rest": rest, "second": second,
+                        "margin": winner["votes"] - second["votes"], "jurors": len(f["jurors"])})
+
+    def score(r):
+        votes = [r["winner"]["votes"]] + sorted((x["votes"] for x in r["rest"]), reverse=True)
+        return " to ".join(str(v) for v in votes)
+
+    def season_of(r):
+        return _season_label(seasons, r["final"]["season"])
+
+    def fin(r, who, value, label, detail):
+        return entry(who, value, label, r["final"]["season"], detail=detail)
+
+    add("finales", "jury-margin", "Biggest win at the final tribal council", "Votes for the winner, minus the next finalist.",
+        [fin(r, r["winner"], r["margin"], str(r["margin"]), f"{season_of(r)}, {score(r)}")
+         for r in results if r["margin"] > 0])
+    add("finales", "jury-closest", "Closest final tribal council", "The smallest margin, a tie included.",
+        [fin(r, r["winner"], r["margin"], "Tied" if r["margin"] == 0 else str(r["margin"]), f"{season_of(r)}, {score(r)}")
+         for r in results], high=False)
+    add("finales", "jury-unanimous", "Won every jury vote", "Every juror voted for the winner.",
+        [fin(r, r["winner"], r["jurors"], str(r["jurors"]), f"{season_of(r)}, {score(r)}")
+         for r in results if r["jurors"] >= 2 and r["winner"]["votes"] == r["jurors"]])
+    add("finales", "votes-in-a-final", "Most jury votes in one final", "",
+        [fin(r, x, x["votes"], str(x["votes"]), f"{season_of(r)}, {score(r)}")
+         for r in results for x in r["final"]["finalists"] if x["votes"] > 0])
+    add("finales", "votes-and-lost", "Most jury votes without winning", "",
+        [fin(r, x, x["votes"], str(x["votes"]), f"{season_of(r)}, {score(r)}")
+         for r in results for x in r["rest"] if x["votes"] > 0])
+    shut_out = defaultdict(lambda: {"count": 0})
+    career_votes = {}
+    for r in results:
+        for x in r["final"]["finalists"]:
+            c = career_votes.setdefault(x["person_key"], {**who(x), "votes": 0, "finals": 0, "last": r["final"]["season"]})
+            c["votes"] += x["votes"]
+            c["finals"] += 1
+            c["last"] = max(c["last"], r["final"]["season"])
+            if x["votes"] == 0:
+                shut_out[x["person_key"]].update({**who(x), "count": shut_out[x["person_key"]]["count"] + 1,
+                                                  "last": r["final"]["season"]})
+    add("finales", "jury-votes-career", "Most jury votes over a career", "Across every final they reached.",
+        [entry(c, c["votes"], str(c["votes"]), detail=times(c["finals"], "final", "finals"))
+         for c in career_votes.values() if c["votes"] > 0])
+    add("finales", "shut-out", "Most finals with no jury votes", "Reached the end and got none.",
+        [entry(c, c["count"], str(c["count"])) for c in shut_out.values()])
+
+    # How people voted when they were on the jury, against who went on to win.
+    juries = {}
+    for r in results:
+        for j in r["final"]["jurors"]:
+            c = juries.setdefault(j["person_key"], {**who(j), "juries": 0, "winner": 0, "last": r["final"]["season"]})
+            c["juries"] += 1
+            c["winner"] += int(j["for"] == r["winner"]["person_key"])
+            c["last"] = max(c["last"], r["final"]["season"])
+    judged = [c for c in juries.values() if c["juries"] >= MIN_JURIES]
+    add("finales", "jury-with-winner", "Jurors who backed the winner most often", f"On at least {MIN_JURIES} juries.",
+        [entry(c, c["winner"] / c["juries"], _percent(c["winner"] / c["juries"]), detail=f"{c['winner']} of {c['juries']}")
+         for c in judged])
+    add("finales", "jury-against-winner", "Jurors who backed the winner least often", f"On at least {MIN_JURIES} juries.",
+        [entry(c, c["winner"] / c["juries"], _percent(c["winner"] / c["juries"]), detail=f"{c['winner']} of {c['juries']}")
+         for c in judged], high=False)
     return {"records": records}
