@@ -192,6 +192,25 @@ CREATE TABLE IF NOT EXISTS jury_votes (
   vote INTEGER NOT NULL CHECK (vote IN (0, 1)),
   PRIMARY KEY (juror_id, finalist_id)
 );
+-- A season's numbers from survivoR: cast, tribes, jury, viewers; each episode's viewers and rating; confessionals.
+CREATE TABLE IF NOT EXISTS season_stats (
+  season_number INTEGER PRIMARY KEY REFERENCES seasons(number) ON DELETE CASCADE,
+  n_cast INTEGER, n_tribes INTEGER, n_finalists INTEGER, n_jury INTEGER,
+  viewers_premiere INTEGER, viewers_finale INTEGER, viewers_mean REAL
+);
+CREATE TABLE IF NOT EXISTS episode_ratings (
+  season_number INTEGER NOT NULL REFERENCES seasons(number) ON DELETE CASCADE,
+  episode INTEGER NOT NULL,
+  viewers INTEGER, rating REAL, n_ratings INTEGER,
+  PRIMARY KEY (season_number, episode)
+);
+CREATE TABLE IF NOT EXISTS confessionals (
+  season_number INTEGER NOT NULL REFERENCES seasons(number) ON DELETE CASCADE,
+  episode INTEGER NOT NULL,
+  appearance_id INTEGER NOT NULL REFERENCES appearances(id) ON DELETE CASCADE,
+  count INTEGER NOT NULL CHECK (count >= 0),
+  PRIMARY KEY (season_number, episode, appearance_id)
+);
 CREATE TABLE IF NOT EXISTS player_tallies (
   season_number INTEGER NOT NULL REFERENCES seasons(number) ON DELETE CASCADE,
   episode INTEGER NOT NULL,

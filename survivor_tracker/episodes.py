@@ -9,7 +9,8 @@ from collections import Counter, defaultdict
 import httpx
 
 BASE = "https://raw.githubusercontent.com/doehm/survivoR/master/dev/json/"
-FILES = ("castaways", "boot_mapping", "tribe_mapping", "episodes", "challenge_results", "vote_history", "jury_votes")
+FILES = ("castaways", "boot_mapping", "tribe_mapping", "episodes", "challenge_results", "vote_history", "jury_votes",
+         "season_summary", "viewers", "confessionals")
 TALLY_COLUMNS = ("immunity_wins", "reward_wins", "votes_against", "right_votes", "counted_votes")
 OFF_THE_TRIBES = ("Redemption Island", "Edge of Extinction")
 USER_AGENT = "survivor-tracker/0.1 (+https://github.com/bridgemouse/survivor-tracker)"
@@ -322,6 +323,28 @@ def import_season(conn, number, data):
         [(number, person_of[r["castaway_id"]], person_of[r["finalist_id"]], int(bool(r.get("vote"))))
          for r in data.get("jury_votes", ()) if r["season"] == number
          and r.get("castaway_id") in person_of and r.get("finalist_id") in person_of])
+
+    # The season's own numbers, each episode's viewers and rating, and who talked to the camera how often.
+    conn.execute("DELETE FROM season_stats WHERE season_number = ?", (number,))
+    conn.execute("DELETE FROM episode_ratings WHERE season_number = ?", (number,))
+    conn.execute("DELETE FROM confessionals WHERE season_number = ?", (number,))
+    for r in data.get("season_summary", ()):
+        if r["season"] == number:
+            conn.execute(
+                "INSERT OR REPLACE INTO season_stats (season_number, n_cast, n_tribes, n_finalists, n_jury, "
+                "viewers_premiere, viewers_finale, viewers_mean) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (number, *(r.get(k) for k in ("n_cast", "n_tribes", "n_finalists", "n_jury", "viewers_premiere",
+                                              "viewers_finale", "viewers_mean"))))
+    conn.executemany(
+        "INSERT OR REPLACE INTO episode_ratings (season_number, episode, viewers, rating, n_ratings) VALUES (?, ?, ?, ?, ?)",
+        [(number, int(r["episode"]), r.get("viewers"), r.get("imdb_rating"), r.get("n_ratings"))
+         for r in data.get("viewers", ()) if r["season"] == number and r.get("episode") is not None])
+    talk = defaultdict(int)
+    for r in data.get("confessionals", ()):
+        if r["season"] == number and r.get("castaway_id") in person_of and r.get("episode") is not None:
+            talk[int(r["episode"]), person_of[r["castaway_id"]]] += int(r.get("confessional_count") or 0)
+    conn.executemany("INSERT INTO confessionals (season_number, episode, appearance_id, count) VALUES (?, ?, ?, ?)",
+                     [(number, episode, aid, n) for (episode, aid), n in talk.items()])
 
     state = "incomplete" if unmatched else "ready"
     conn.execute(

@@ -530,3 +530,29 @@ def test_a_season_without_a_jury_file_keeps_working(seeded):
 
 def test_the_jury_file_is_downloaded_with_the_others():
     assert "jury_votes" in episodes.FILES
+
+
+def test_season_numbers_ratings_and_confessionals_are_stored(seeded):
+    conn, ids = seeded
+    data = finale_data()
+    data["season_summary"] = [{"season": 1, "version": "US", "n_cast": 4, "n_tribes": 2, "n_finalists": 2, "n_jury": 2,
+                               "viewers_premiere": 5_000_000, "viewers_finale": 6_000_000, "viewers_mean": 5_500_000.5}]
+    data["viewers"] = [{"season": 1, "version": "US", "episode": 1, "viewers": 5_000_000, "imdb_rating": 8.1, "n_ratings": 120},
+                       {"season": 1, "version": "US", "episode": 2, "viewers": None, "imdb_rating": None, "n_ratings": None}]
+    data["confessionals"] = [{"season": 1, "version": "US", "episode": 1, "castaway_id": "C1", "confessional_count": 3},
+                             {"season": 1, "version": "US", "episode": 1, "castaway_id": "C1", "confessional_count": 2},
+                             {"season": 1, "version": "US", "episode": 2, "castaway_id": "C2", "confessional_count": 4},
+                             {"season": 1, "version": "US", "episode": 2, "castaway_id": "C9", "confessional_count": 9}]  # not in the cast
+    episodes.import_season(conn, 1, data)
+    stats = dict(conn.execute("SELECT * FROM season_stats").fetchone())
+    assert (stats["n_cast"], stats["n_jury"], stats["viewers_mean"]) == (4, 2, 5_500_000.5)
+    assert [tuple(r) for r in conn.execute("SELECT episode, viewers, rating, n_ratings FROM episode_ratings ORDER BY episode")] == [
+        (1, 5_000_000, 8.1, 120), (2, None, None, None)]
+    assert {(r["episode"], r["appearance_id"]): r["count"] for r in conn.execute("SELECT * FROM confessionals")} == {
+        (1, ids["Ann Alpha"]): 5, (2, ids["Ben Beta"]): 4}  # two rows in one episode add up; an unknown player is skipped
+    episodes.import_season(conn, 1, data)
+    assert conn.execute("SELECT COUNT(*) FROM confessionals").fetchone()[0] == 2  # importing again replaces
+
+
+def test_the_season_files_are_downloaded_with_the_others():
+    assert {"season_summary", "viewers", "confessionals"} <= set(episodes.FILES)

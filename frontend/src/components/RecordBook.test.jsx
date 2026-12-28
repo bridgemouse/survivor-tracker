@@ -20,6 +20,8 @@ const watchedOnly = {
     { id: 'seasons-most', tab: 'players', title: 'Most seasons played', blurb: '', entries: [] },
     { id: 'votes-episode', tab: 'votes', title: 'Most votes against in one episode', blurb: '',
       entries: [entry(1, 'Vee', 5, { season: 2, episode: 4, detail: 'S2 Two, episode 4, stayed' })] },
+    { id: 'cast-largest', tab: 'seasons', title: 'Largest cast', blurb: '',
+      entries: [{ rank: 1, person_key: null, name: 'Coral Reach', image: null, value: 21, label: '21', season: 4, episode: null, detail: 'Season 4', bio_season: null }] },
     { id: 'jury-margin', tab: 'finales', title: 'Biggest win at the final tribal council', blurb: 'Votes for the winner, minus the next finalist.',
       entries: [entry(1, 'Win', 7, { season: 2, detail: 'S2 Two, 7 to 0' })] },
   ],
@@ -135,4 +137,16 @@ test('the finales tab holds the final tribal council records', async () => {
   const record = screen.getByRole('region', { name: 'Biggest win at the final tribal council' });
   expect(within(record).getByText('S2 Two, 7 to 0')).toBeInTheDocument();
   expect(screen.queryByRole('region', { name: 'Most votes against in one episode' })).not.toBeInTheDocument();
+});
+
+
+test('the seasons tab ranks seasons, which are plain rows with a season badge and nothing to open', async () => {
+  open();
+  await screen.findByRole('region', { name: 'Most individual immunity wins' });
+  await userEvent.click(screen.getByRole('tab', { name: 'Seasons' }));
+  const record = screen.getByRole('region', { name: 'Largest cast' });
+  expect(within(record).getByText('Coral Reach')).toBeInTheDocument();
+  expect(within(record).getByText('S4')).toBeInTheDocument();
+  expect(within(record).getByText('21')).toBeInTheDocument();
+  expect(within(record).queryByRole('button')).not.toBeInTheDocument();
 });

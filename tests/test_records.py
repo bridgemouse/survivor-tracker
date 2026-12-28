@@ -51,6 +51,19 @@ def book(conn):
         conn.execute("INSERT INTO jury_votes (season_number, juror_id, finalist_id, vote) VALUES (?, ?, ?, ?)",
                      (number, ids[number, juror], ids[number, finalist], vote))
 
+    # Numbers for each season; confessionals for season 1 (Ann 10 + 4, Cy 2) and season 3 (Ben 6).
+    for number, cast_n, tribes, jury_n, premiere, finale, mean in ((1, 16, 2, 7, 15_000_000, 51_000_000, 25_000_000.0),
+                                                                (2, 20, 3, 9, 8_000_000, 12_000_000, 9_500_000.0),
+                                                                (3, 18, 2, 8, 6_000_000, 5_000_000, 6_000_000.0)):
+        conn.execute("INSERT INTO season_stats VALUES (?, ?, ?, 3, ?, ?, ?, ?)", (number, cast_n, tribes, jury_n, premiere, finale, mean))
+        conn.execute("INSERT INTO episodes VALUES (?, 1)", (number,))
+        conn.execute("INSERT INTO episodes VALUES (?, 2)", (number,))
+    conn.execute("INSERT INTO episode_ratings VALUES (1, 1, 20000000, 8.9, 900)")
+    conn.execute("INSERT INTO episode_ratings VALUES (1, 2, 11000000, 9.8, 10)")  # too few ratings to count
+    conn.execute("INSERT INTO episode_ratings VALUES (3, 1, 5000000, 6.1, 400)")
+    for number, name, episode, count in ((1, "Ann Alpha", 1, 10), (1, "Ann Alpha", 2, 4), (1, "Cy Gamma", 2, 2), (3, "Ben Beta", 1, 6)):
+        conn.execute("INSERT INTO confessionals VALUES (?, ?, ?, ?)", (number, episode, ids[number, name], count))
+
     # Season 1: Ann beats Ben 2 to 0. Season 3: Ben and Ann tie 1 to 1.
     for juror in ("Cy Gamma", "Dee Delta"):
         jury(1, juror, "Ann Alpha", 1)
@@ -209,3 +222,45 @@ def test_jurors_are_ranked_by_how_often_they_backed_the_winner_only_after_enough
 def test_no_two_records_share_an_id(book):
     ids = [r["id"] for r in records.build(spoiler.record_data(book, 1, reveal=True))["records"]]
     assert len(ids) == len(set(ids))
+
+
+def test_seasons_are_ranked_by_their_own_numbers_and_only_watched_ones_count(book):
+    data = spoiler.record_data(book, 1)
+    assert names(record(data, "cast-largest")) == [("Season 1 title", 16)]
+    assert record(data, "viewers-premiere")["entries"][0]["label"] == "15.0M"
+    assert record(data, "viewers-premiere")["entries"][0]["person_key"] is None  # the entry is the season
+    assert names(record(data, "jury-largest")) == [("Season 1 title", 7)]
+    assert names(record(data, "episodes-most")) == [("Season 1 title", 2)]
+
+
+def test_with_spoilers_off_every_season_is_ranked(book):
+    data = spoiler.record_data(book, 1, reveal=True)
+    assert [n for n, _ in names(record(data, "cast-largest"))] == ["Season 2 title", "Season 3 title", "Season 1 title"]
+    assert names(record(data, "cast-smallest"))[0] == ("Season 1 title", 16)
+    assert names(record(data, "viewers-finale"))[0] == ("Season 1 title", 51_000_000)
+
+
+def test_episodes_are_ranked_by_rating_once_enough_people_rated_them(book):
+    data = spoiler.record_data(book, 1, reveal=True)
+    best = record(data, "rating-best")["entries"]
+    assert [(e["season"], e["episode"], e["label"]) for e in best] == [(1, 1, "8.9"), (3, 1, "6.1")]  # 9.8 had 10 ratings
+    assert best[0]["detail"] == "Season 1, episode 1, 900 ratings"
+    assert [e["label"] for e in record(data, "rating-worst")["entries"]] == ["6.1", "8.9"]
+    assert record(spoiler.record_data(book, 1), "rating-best")["entries"][0]["label"] == "8.9"
+
+
+def test_confessionals_are_totalled_by_season_and_by_career(book):
+    data = spoiler.record_data(book, 1)
+    assert names(record(data, "talk-season")) == [("Ann Alpha", 14), ("Cy Gamma", 2)]
+    assert names(record(data, "talk-episode")) == [("Ann Alpha", 10), ("Ann Alpha", 4), ("Cy Gamma", 2)]
+    assert names(record(spoiler.record_data(book, 1, reveal=True), "talk-career")) == [("Ann Alpha", 14), ("Ben Beta", 6), ("Cy Gamma", 2)]
+
+
+def test_winners_with_the_fewest_confessionals_are_those_who_won(book):
+    data = spoiler.record_data(book, 1, reveal=True)
+    assert names(record(data, "talk-winners-least")) == [("Ben Beta", 6), ("Ann Alpha", 14)]
+
+
+def test_a_season_with_two_tribes_is_not_a_record_for_starting_tribes(book):
+    data = spoiler.record_data(book, 1, reveal=True)
+    assert names(record(data, "tribes-most")) == [("Season 2 title", 3)]

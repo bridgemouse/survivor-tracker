@@ -33,7 +33,15 @@ council, the closest (a tie included), winners of every jury vote, most jury vot
 most over a career, most finals with none, and how often a juror backed the winner (at least three juries). They count
 the same seasons as the rest, so with protection on a season's jury is told only once it is watched.
 
+## Delivery 3: seasons and confessionals (survivoR season_summary, viewers, confessionals)
+
+The importer stores each season's numbers (`season_stats`), each episode's viewers and rating (`episode_ratings`) and
+confessionals per player per episode (`confessionals`, summed). Players tab gains most confessionals in a season, in an
+episode and over a career, and winners with the fewest. Seasons tab: largest and smallest cast, most starting tribes
+(three or more), largest jury, most and fewest episodes, most-watched premiere, finale and episodes, highest average
+viewers, best and worst rated episodes (at least 50 ratings). A season is a plain row with a season badge; there is
+no one to open. Same rule as the rest: only watched seasons count while spoiler protection is on.
+
 ## Later
 
-Season records (`season_summary`, `viewers`,
-`confessionals`) and advantage records (`advantage_details`, `advantage_movement`).
+Advantage records (`advantage_details`, `advantage_movement`).

@@ -869,7 +869,7 @@ def record_data(conn, household, reveal=False):
     seasons = [dict(r) for r in conn.execute(
         f"SELECT s.number, s.title FROM seasons s JOIN {WATCH} w ON w.season_number = s.number "
         "WHERE w.status = 'watched' OR ? ORDER BY s.number", (household, int(reveal)))]
-    out = {"seasons": seasons, "total_seasons": total, "revealed": bool(reveal), "players": [], "episodes": [], "finals": []}
+    out = {"seasons": seasons, "total_seasons": total, "revealed": bool(reveal), "players": [], "episodes": [], "finals": [], "seasons_info": [], "ratings": [], "talks": []}
     numbers = [s["number"] for s in seasons]
     if not numbers:
         return out
@@ -882,7 +882,8 @@ def record_data(conn, household, reveal=False):
     ):
         people[r["id"]] = {
             "person_key": r["key"], "name": r["name"], "image": _image(r["image_path"]), "season": r["season_number"],
-            "finish": r["finish_position"], "immunity": 0, "reward": 0, "votes": 0, "right": 0, "counted": 0}
+            "finish": r["finish_position"], "immunity": 0, "reward": 0, "votes": 0, "right": 0, "counted": 0,
+            "talk": None}
     exits = {(r["appearance_id"], r["episode"]) for r in conn.execute(
         "SELECT re.appearance_id, re.episode FROM roster_events re JOIN appearances a ON a.id = re.appearance_id "
         f"WHERE re.kind = 'out' AND a.season_number IN ({marks})", numbers)}
@@ -902,8 +903,29 @@ def record_data(conn, household, reveal=False):
             out["episodes"].append({
                 "person_key": p["person_key"], "name": p["name"], "image": p["image"], "season": p["season"],
                 "episode": t["episode"], "votes": t["votes_against"], "left": (t["appearance_id"], t["episode"]) in exits})
+    # Confessionals: a total per player where the season has them, and each episode's count.
+    for t in conn.execute(
+        f"SELECT appearance_id, episode, count FROM confessionals WHERE season_number IN ({marks})", numbers
+    ):
+        p = people.get(t["appearance_id"])
+        if p is None:
+            continue
+        p["talk"] = (p["talk"] or 0) + t["count"]
+        if t["count"] > 0:
+            out["talks"].append({"person_key": p["person_key"], "name": p["name"], "image": p["image"],
+                                 "season": p["season"], "episode": t["episode"], "count": t["count"]})
     out["players"] = list(people.values())
     out["finals"] = _finals(conn, numbers, people)
+    out["seasons_info"] = [dict(r) for r in conn.execute(
+        "SELECT season_number AS season, n_cast, n_tribes, n_finalists, n_jury, viewers_premiere, viewers_finale, "
+        f"viewers_mean FROM season_stats WHERE season_number IN ({marks}) ORDER BY season_number", numbers)]
+    episodes_in = {r["season_number"]: r["n"] for r in conn.execute(
+        f"SELECT season_number, COUNT(*) AS n FROM episodes WHERE season_number IN ({marks}) GROUP BY 1", numbers)}
+    for info in out["seasons_info"]:
+        info["episodes"] = episodes_in.get(info["season"])
+    out["ratings"] = [dict(r) for r in conn.execute(
+        "SELECT season_number AS season, episode, viewers, rating, n_ratings FROM episode_ratings "
+        f"WHERE season_number IN ({marks}) ORDER BY season_number, episode", numbers)]
     return out
 
 

@@ -4,9 +4,9 @@ import { getRecords } from '../api';
 import useDialog from '../useDialog';
 import BioSheet from './BioSheet';
 import ConfirmSpoilers from './ConfirmSpoilers';
-import { PicksIcon, PrevIcon, ScoresIcon, StoryIcon } from './icons';
+import { PicksIcon, PrevIcon, ScoresIcon, SeasonsIcon, StoryIcon } from './icons';
 
-const TABS = [['players', 'Players', ScoresIcon], ['votes', 'Votes', StoryIcon], ['finales', 'Finales', PicksIcon]];
+const TABS = [['players', 'Players', ScoresIcon], ['votes', 'Votes', StoryIcon], ['finales', 'Finales', PicksIcon], ['seasons', 'Seasons', SeasonsIcon]];
 const SHOWN = 5; // entries before "See all"
 
 function Record({ record, onPerson }) {
@@ -24,10 +24,18 @@ function Record({ record, onPerson }) {
           {entries.map((e, i) => (
             <li key={`${e.person_key}-${e.season}-${e.episode}-${i}`}>
               <span className="rec-rank">{e.rank}</span>
-              <button className="rec-person" onClick={(ev) => onPerson(e, ev.currentTarget)}>
-                {e.image ? <img src={e.image} alt="" width="40" height="40" loading="lazy" /> : <i className="silhouette small" />}
-                <span className="rec-name"><b>{e.name}</b>{e.detail && <small>{e.detail}</small>}</span>
-              </button>
+              {e.person_key ? (
+                <button className="rec-person" onClick={(ev) => onPerson(e, ev.currentTarget)}>
+                  {e.image ? <img src={e.image} alt="" width="40" height="40" loading="lazy" /> : <i className="silhouette small" />}
+                  <span className="rec-name"><b>{e.name}</b>{e.detail && <small>{e.detail}</small>}</span>
+                </button>
+              ) : (
+                // A season, or an episode of one: there is no one to open, so it is a plain row with a season badge.
+                <div className="rec-person static">
+                  <span className="rec-badge" aria-hidden="true">S{e.season}</span>
+                  <span className="rec-name"><b>{e.name}</b>{e.detail && <small>{e.detail}</small>}</span>
+                </div>
+              )}
               <span className="rec-value">{e.label}</span>
             </li>
           ))}

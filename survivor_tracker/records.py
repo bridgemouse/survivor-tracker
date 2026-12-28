@@ -9,8 +9,9 @@ TOP = 25          # a list shows this many, and anyone tied with the last of the
 LIMIT = 50        # and never more than this many
 MIN_VOTES = 15    # votes that counted, before an accuracy is worth ranking
 MIN_JURIES = 3    # times on a jury, before how they voted is worth ranking
+MIN_RATINGS = 50  # ratings an episode needs, before its score is worth ranking
 
-TABS = (("players", "Players"), ("votes", "Votes"), ("finales", "Finales"))
+TABS = (("players", "Players"), ("votes", "Votes"), ("finales", "Finales"), ("seasons", "Seasons"))
 
 
 def _rank(entries, high=True):
@@ -39,6 +40,7 @@ def build(data):
     """{"records": [...]} from {"seasons", "players", "episodes"}; each record has an id, tab, title, unit and entries."""
     seasons = {s["number"]: s["title"] for s in data["seasons"]}
     players, episodes, finals = data["players"], data["episodes"], data.get("finals", [])
+    infos, ratings, talks = data.get("seasons_info", []), data.get("ratings", []), data.get("talks", [])
 
     def who(row):
         return {"person_key": row["person_key"], "name": row["name"], "image": row.get("image")}
@@ -185,4 +187,64 @@ def build(data):
     add("finales", "jury-against-winner", "Jurors who backed the winner least often", f"On at least {MIN_JURIES} juries.",
         [entry(c, c["winner"] / c["juries"], _percent(c["winner"] / c["juries"]), detail=f"{c['winner']} of {c['juries']}")
          for c in judged], high=False)
+
+    # Confessionals, wherever the season has them.
+    talkers = [p for p in players if p.get("talk")]
+    add("players", "talk-season", "Most confessionals in one season", "",
+        [entry(p, p["talk"], str(p["talk"]), p["season"], detail=_season_label(seasons, p["season"])) for p in talkers])
+    add("players", "talk-episode", "Most confessionals in one episode", "",
+        [entry(x, x["count"], str(x["count"]), x["season"], x["episode"],
+               f"{_season_label(seasons, x['season'])}, episode {x['episode']}") for x in talks])
+    add("players", "talk-career", "Most confessionals over a career", "Over every season counted.",
+        [entry(c, c["talk"], str(c["talk"]), detail=times(c["seasons"], "season", "seasons"))
+         for c in _talk_careers(talkers)])
+    add("players", "talk-winners-least", "Winners with the fewest confessionals", "In the season they won.",
+        [entry(p, p["talk"], str(p["talk"]), p["season"], detail=_season_label(seasons, p["season"]))
+         for p in talkers if p["finish"] == 1], high=False)
+
+    # Seasons: the entry is the season itself.
+    def season_entry(info, value, label, detail=""):
+        n = info["season"]
+        return {"person_key": None, "name": seasons[n], "image": None, "value": value, "label": label,
+                "season": n, "episode": None, "detail": detail, "bio_season": None}
+
+    def millions(v):
+        return f"{v / 1_000_000:.1f}M"
+
+    def of(key, positive=True):
+        return [i for i in infos if i.get(key) and (i[key] > 0 if positive else True)]
+
+    add("seasons", "cast-largest", "Largest cast", "", [season_entry(i, i["n_cast"], str(i["n_cast"]), f"Season {i['season']}") for i in of("n_cast")])
+    add("seasons", "cast-smallest", "Smallest cast", "", [season_entry(i, i["n_cast"], str(i["n_cast"]), f"Season {i['season']}") for i in of("n_cast")], high=False)
+    add("seasons", "tribes-most", "Most starting tribes", "Three or more.", [season_entry(i, i["n_tribes"], str(i["n_tribes"]), f"Season {i['season']}") for i in of("n_tribes") if i["n_tribes"] >= 3])
+    add("seasons", "jury-largest", "Largest jury", "", [season_entry(i, i["n_jury"], str(i["n_jury"]), f"Season {i['season']}") for i in of("n_jury")])
+    add("seasons", "episodes-most", "Most episodes", "As listed in the data.", [season_entry(i, i["episodes"], str(i["episodes"]), f"Season {i['season']}") for i in of("episodes")])
+    add("seasons", "episodes-fewest", "Fewest episodes", "As listed in the data.", [season_entry(i, i["episodes"], str(i["episodes"]), f"Season {i['season']}") for i in of("episodes")], high=False)
+    add("seasons", "viewers-premiere", "Most-watched premiere", "Viewers in the US.", [season_entry(i, i["viewers_premiere"], millions(i["viewers_premiere"]), f"Season {i['season']}") for i in of("viewers_premiere")])
+    add("seasons", "viewers-finale", "Most-watched finale", "Viewers in the US.", [season_entry(i, i["viewers_finale"], millions(i["viewers_finale"]), f"Season {i['season']}") for i in of("viewers_finale")])
+    add("seasons", "viewers-mean", "Highest average viewers", "Per episode, in the US.", [season_entry(i, i["viewers_mean"], millions(i["viewers_mean"]), f"Season {i['season']}") for i in of("viewers_mean")])
+
+    def episode_entry(x, value, label):
+        return {"person_key": None, "name": seasons[x["season"]], "image": None, "value": value, "label": label,
+                "season": x["season"], "episode": x["episode"], "bio_season": None,
+                "detail": f"Season {x['season']}, episode {x['episode']}, {x['n_ratings']} ratings"}
+
+    rated = [x for x in ratings if x.get("rating") and (x.get("n_ratings") or 0) >= MIN_RATINGS]
+    add("seasons", "rating-best", "Best-rated episodes", f"IMDb, with at least {MIN_RATINGS} ratings.", [episode_entry(x, x["rating"], f"{x['rating']:.1f}") for x in rated])
+    add("seasons", "rating-worst", "Worst-rated episodes", f"IMDb, with at least {MIN_RATINGS} ratings.", [episode_entry(x, x["rating"], f"{x['rating']:.1f}") for x in rated], high=False)
+    add("seasons", "viewers-episode", "Most-watched episodes", "Viewers in the US.",
+        [{**episode_entry(x, x["viewers"], millions(x["viewers"])), "detail": f"Season {x['season']}, episode {x['episode']}"}
+         for x in ratings if x.get("viewers")])
     return {"records": records}
+
+
+def _talk_careers(talkers):
+    """One row per person: their confessionals over the seasons given, and how many seasons that was."""
+    careers = {}
+    for p in talkers:
+        c = careers.setdefault(p["person_key"], {"person_key": p["person_key"], "name": p["name"], "image": p["image"],
+                                                  "talk": 0, "seasons": 0, "last": p["season"]})
+        c["talk"] += p["talk"]
+        c["seasons"] += 1
+        c["last"] = max(c["last"], p["season"])
+    return list(careers.values())
