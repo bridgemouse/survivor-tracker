@@ -337,3 +337,68 @@ def test_a_unanimous_vote_needs_five_votes_and_all_of_them_for_the_one_who_left(
     data = {"seasons": [{"number": n, "title": f"T{n}"} for n in (1, 2, 3)], "players": [], "episodes": [],
             "councils": [council(1, 7, 0), council(2, 6, 1), council(3, 4, 0)]}
     assert [(e["season"], e["value"]) for e in record(data, "vote-unanimous")["entries"]] == [(1, 7)]
+
+
+@pytest.fixture
+def advantaged(book):
+    """Season 1: an idol that Ann finds in 1 and plays for Ben in 2 (three votes, and it saved him), an extra vote that
+    Ben finds in 2 and Cy is voted out holding in 5. Season 2 (being watched): Ann finds two idols. Season 3: Ben finds
+    an idol (logged twice) and plays it on himself, negating five votes."""
+    ids = {(r["season_number"], r["name"]): r["id"] for r in book.execute(
+        "SELECT a.id, a.season_number, p.name FROM appearances a JOIN people p ON p.id = a.person_id")}
+    for season, advantage, kind in ((1, 1, "Hidden Immunity Idol"), (1, 2, "Extra Vote"), (2, 1, "Hidden Immunity Idol"),
+                                    (2, 2, "Hidden Immunity Idol Half"), (3, 1, "Hidden Immunity Idol")):
+        book.execute("INSERT INTO advantages VALUES (?, ?, ?)", (season, advantage, kind))
+
+    def event(season, advantage, who, name, episode, other=None, success=None, votes=None, sequence=1):
+        book.execute("INSERT INTO advantage_events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     (season, advantage, sequence, ids[season, who], name, episode,
+                      ids[season, other] if other else None, success, votes))
+
+    event(1, 1, "Ann Alpha", "Found", 1)
+    event(1, 1, "Ann Alpha", "Played", 2, other="Ben Beta", success=1, votes=3, sequence=2)
+    event(1, 2, "Ben Beta", "Found", 2)
+    event(1, 2, "Cy Gamma", "Voted out with advantage", 5, sequence=2)
+    event(2, 1, "Ann Alpha", "Found", 2)
+    event(2, 2, "Ann Alpha", "Found", 3)
+    event(3, 1, "Ben Beta", "Found", 1)
+    event(3, 1, "Ben Beta", "Found (beware)", 1, sequence=2)
+    event(3, 1, "Ben Beta", "Played", 2, other="Ben Beta", success=1, votes=5, sequence=3)
+    book.commit()
+    return book
+
+
+def test_advantage_records_count_only_the_seasons_counted(advantaged):
+    data = spoiler.record_data(advantaged, 1)
+    assert names(record(data, "idols-found")) == [("Ann Alpha", 1)]  # her two in season 2 are not counted yet
+    assert names(record(data, "advantages-found")) == [("Ann Alpha", 1), ("Ben Beta", 1)]
+    assert names(record(data, "idols-played")) == [("Ann Alpha", 1)]
+    assert names(record(data, "idols-for-others")) == [("Ann Alpha", 1)]
+    assert names(record(data, "idols-needed")) == [("Ann Alpha", 1)]
+    assert [(e["name"], e["value"], e["detail"]) for e in record(data, "votes-negated-play")["entries"]] == [
+        ("Ann Alpha", 3, "S1 Season 1 title, episode 2")]
+    assert names(record(data, "voted-out-holding")) == [("Cy Gamma", 1)]
+    assert [(e["name"], e["value"]) for e in record(data, "idols-in-season")["entries"]] == [("Season 1 title", 1)]
+
+
+def test_with_spoilers_off_every_season_counts_and_a_double_find_is_one_find(advantaged):
+    data = spoiler.record_data(advantaged, 1, reveal=True)
+    assert names(record(data, "idols-found")) == [("Ann Alpha", 3), ("Ben Beta", 1)]  # Ben's was logged twice: one idol
+    assert names(record(data, "idols-found-season")) == [("Ann Alpha", 2), ("Ann Alpha", 1), ("Ben Beta", 1)]
+    assert names(record(data, "votes-negated")) == [("Ben Beta", 5), ("Ann Alpha", 3)]
+    assert record(data, "votes-negated-play")["entries"][0]["name"] == "Ben Beta"
+    assert names(record(data, "idols-for-others")) == [("Ann Alpha", 1)]  # his own idol was not for someone else
+    assert dict(names(record(data, "idols-in-season"))) == {"Season 2 title": 2, "Season 1 title": 1, "Season 3 title": 1}
+
+
+def test_a_half_idol_is_an_idol_and_an_extra_vote_is_not(advantaged):
+    data = spoiler.record_data(advantaged, 1, reveal=True)
+    found = dict(names(record(data, "idols-found")))
+    assert found["Ann Alpha"] == 3  # idol, idol and half idol
+    assert dict(names(record(data, "advantages-found")))["Ben Beta"] == 2  # an extra vote counts there, not as an idol
+
+
+def test_no_advantages_stored_means_empty_records_and_no_crash(book):
+    data = spoiler.record_data(book, 1)
+    assert data["advantages"] == []
+    assert record(data, "idols-found")["entries"] == []

@@ -869,7 +869,7 @@ def record_data(conn, household, reveal=False):
     seasons = [dict(r) for r in conn.execute(
         f"SELECT s.number, s.title FROM seasons s JOIN {WATCH} w ON w.season_number = s.number "
         "WHERE w.status = 'watched' OR ? ORDER BY s.number", (household, int(reveal)))]
-    out = {"seasons": seasons, "total_seasons": total, "revealed": bool(reveal), "players": [], "episodes": [], "finals": [], "seasons_info": [], "ratings": [], "talks": [], "councils": []}
+    out = {"seasons": seasons, "total_seasons": total, "revealed": bool(reveal), "players": [], "episodes": [], "finals": [], "seasons_info": [], "ratings": [], "talks": [], "councils": [], "advantages": []}
     numbers = [s["number"] for s in seasons]
     if not numbers:
         return out
@@ -924,10 +924,34 @@ def record_data(conn, household, reveal=False):
     for info in out["seasons_info"]:
         info["episodes"] = episodes_in.get(info["season"])
     out["councils"] = _councils(conn, numbers, people)
+    out["advantages"] = _advantages(conn, numbers, people)
     out["ratings"] = [dict(r) for r in conn.execute(
         "SELECT season_number AS season, episode, viewers, rating, n_ratings FROM episode_ratings "
         f"WHERE season_number IN ({marks}) ORDER BY season_number, episode", numbers)]
     return out
+
+
+def _advantages(conn, numbers, people):
+    """Every advantage event of the seasons counted, with what the advantage was and who it was played for."""
+    marks = ",".join("?" * len(numbers))
+    found = []
+    for r in conn.execute(
+        "SELECT e.season_number, e.advantage_id, e.appearance_id, e.event, e.episode, e.played_for_id, e.success, "
+        "e.votes_nullified, a.kind FROM advantage_events e "
+        "LEFT JOIN advantages a ON a.season_number = e.season_number AND a.advantage_id = e.advantage_id "
+        f"WHERE e.season_number IN ({marks}) ORDER BY e.season_number, e.advantage_id, e.sequence", numbers
+    ):
+        p = people.get(r["appearance_id"])
+        if p is None:
+            continue
+        other = people.get(r["played_for_id"]) if r["played_for_id"] else None
+        found.append({
+            "person_key": p["person_key"], "name": p["name"], "image": p["image"], "season": r["season_number"],
+            "episode": r["episode"], "advantage": r["advantage_id"], "kind": r["kind"] or "Unknown", "event": r["event"],
+            "for_other": other is not None and other["person_key"] != p["person_key"],
+            "success": r["success"], "votes": r["votes_nullified"],
+        })
+    return found
 
 
 def _councils(conn, numbers, people):

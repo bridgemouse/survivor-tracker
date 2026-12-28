@@ -225,6 +225,25 @@ CREATE TABLE IF NOT EXISTS tribal_votes (
   tie INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS tribal_votes_season ON tribal_votes (season_number, episode, council);
+-- Hidden advantages (idols and the rest) and what happened to each: found, played, passed on, lost with the player.
+CREATE TABLE IF NOT EXISTS advantages (
+  season_number INTEGER NOT NULL REFERENCES seasons(number) ON DELETE CASCADE,
+  advantage_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  PRIMARY KEY (season_number, advantage_id)
+);
+CREATE TABLE IF NOT EXISTS advantage_events (
+  season_number INTEGER NOT NULL REFERENCES seasons(number) ON DELETE CASCADE,
+  advantage_id INTEGER NOT NULL,
+  sequence INTEGER,
+  appearance_id INTEGER NOT NULL REFERENCES appearances(id) ON DELETE CASCADE,
+  event TEXT NOT NULL,
+  episode INTEGER,
+  played_for_id INTEGER REFERENCES appearances(id) ON DELETE CASCADE,
+  success INTEGER,
+  votes_nullified INTEGER
+);
+CREATE INDEX IF NOT EXISTS advantage_events_season ON advantage_events (season_number, advantage_id);
 CREATE TABLE IF NOT EXISTS player_tallies (
   season_number INTEGER NOT NULL REFERENCES seasons(number) ON DELETE CASCADE,
   episode INTEGER NOT NULL,

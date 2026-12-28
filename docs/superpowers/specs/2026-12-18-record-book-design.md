@@ -50,6 +50,15 @@ biggest unanimous vote-out (at least five votes), most rounds of voting in one c
 councils attended (career and in one season) and most votes taken at councils and stayed. Until the votes are
 imported the older per-episode records stand in.
 
+## Delivery 5: advantages (survivoR advantage_details and advantage_movement)
+
+The importer stores each hidden advantage (`advantages`: what it was) and every event (`advantage_events`: found, played,
+passed on, voted out holding it; who it was played for, whether it was needed, votes negated). Advantages tab: most idols
+found (career and in a season), most advantages of any kind found, most idols played, played for someone else, plays that
+saved someone, most votes negated by one idol and in total, most times voted out holding an advantage, and the seasons
+with the most idols found and played. An idol is any hidden immunity idol, half and super included; a find logged twice
+is one find. The data starts at season 11.
+
 ## Later
 
-Advantage records (`advantage_details`, `advantage_movement`).
+Tailscale access rule for other households (a step on the owner's network, with the owner's say-so).

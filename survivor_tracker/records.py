@@ -11,7 +11,7 @@ MIN_VOTES = 15    # votes that counted, before an accuracy is worth ranking
 MIN_JURIES = 3    # times on a jury, before how they voted is worth ranking
 MIN_RATINGS = 50  # ratings an episode needs, before its score is worth ranking
 
-TABS = (("players", "Players"), ("votes", "Votes"), ("finales", "Finales"), ("seasons", "Seasons"))
+TABS = (("players", "Players"), ("votes", "Votes"), ("finales", "Finales"), ("seasons", "Seasons"), ("advantages", "Advantages"))
 
 
 def _rank(entries, high=True):
@@ -41,6 +41,7 @@ def build(data):
     seasons = {s["number"]: s["title"] for s in data["seasons"]}
     players, episodes, finals = data["players"], data["episodes"], data.get("finals", [])
     infos, ratings, talks = data.get("seasons_info", []), data.get("ratings", []), data.get("talks", [])
+    moves = data.get("advantages", [])
 
     def who(row):
         return {"person_key": row["person_key"], "name": row["name"], "image": row.get("image")}
@@ -274,6 +275,69 @@ def build(data):
     add("seasons", "viewers-episode", "Most-watched episodes", "Viewers in the US.",
         [{**episode_entry(x, x["viewers"], millions(x["viewers"])), "detail": f"Season {x['season']}, episode {x['episode']}"}
          for x in ratings if x.get("viewers")])
+
+    # Advantages. An idol is any hidden immunity idol, half and super included.
+    def is_idol(m):
+        return "idol" in m["kind"].lower()
+
+    def count(rows, per_season=False):
+        out = {}
+        for m in rows:
+            key = (m["person_key"], m["season"]) if per_season else m["person_key"]
+            c = out.setdefault(key, {**who(m), "n": 0, "last": m["season"], "season": m["season"]})
+            c["n"] += 1
+            c["last"] = max(c["last"], m["season"])
+        return list(out.values())
+
+    def distinct(rows):
+        """One row per person per advantage: found twice in a row is one find."""
+        seen, kept = set(), []
+        for m in rows:
+            if (m["person_key"], m["season"], m["advantage"]) not in seen:
+                seen.add((m["person_key"], m["season"], m["advantage"]))
+                kept.append(m)
+        return kept
+
+    finds = [m for m in moves if m["event"] in ("Found", "Found (beware)")]
+    idol_finds = distinct([m for m in finds if is_idol(m)])
+    idol_plays = [m for m in moves if m["event"] == "Played" and is_idol(m)]
+    add("advantages", "idols-found", "Most idols found", "Over every season counted.",
+        [entry(c, c["n"], str(c["n"])) for c in count(idol_finds)])
+    add("advantages", "idols-found-season", "Most idols found in one season", "",
+        [entry(c, c["n"], str(c["n"]), c["season"], detail=_season_label(seasons, c["season"])) for c in count(idol_finds, True)])
+    add("advantages", "advantages-found", "Most advantages found", "Idols and every other kind.",
+        [entry(c, c["n"], str(c["n"])) for c in count(distinct(finds))])
+    add("advantages", "idols-played", "Most idols played", "",
+        [entry(c, c["n"], str(c["n"])) for c in count(idol_plays)])
+    add("advantages", "idols-for-others", "Most idols played for someone else", "",
+        [entry(c, c["n"], str(c["n"])) for c in count([m for m in idol_plays if m["for_other"]])])
+    add("advantages", "idols-needed", "Most idol plays that saved someone", "The vote would have sent the player home.",
+        [entry(c, c["n"], str(c["n"])) for c in count([m for m in idol_plays if m["success"] == 1])])
+    add("advantages", "votes-negated-play", "Most votes negated by one idol", "",
+        [entry(m, m["votes"], str(m["votes"]), m["season"], m["episode"],
+               f"{_season_label(seasons, m['season'])}, episode {m['episode']}") for m in idol_plays if (m["votes"] or 0) > 0])
+    negated = {}
+    for m in idol_plays:
+        if m["votes"]:
+            c = negated.setdefault(m["person_key"], {**who(m), "n": 0, "last": m["season"]})
+            c["n"] += m["votes"]
+            c["last"] = max(c["last"], m["season"])
+    add("advantages", "votes-negated", "Most votes negated with idols", "Over every season counted.",
+        [entry(c, c["n"], str(c["n"])) for c in negated.values()])
+    add("advantages", "voted-out-holding", "Most times voted out holding an advantage", "",
+        [entry(c, c["n"], str(c["n"])) for c in count([m for m in moves if m["event"] == "Voted out with advantage"])])
+
+    # The seasons themselves, where the advantages are recorded.
+    in_play, played = {}, {}
+    for m in moves:
+        if is_idol(m) and m["event"] in ("Found", "Found (beware)"):
+            in_play.setdefault(m["season"], set()).add(m["advantage"])
+        if is_idol(m) and m["event"] == "Played":
+            played[m["season"]] = played.get(m["season"], 0) + 1
+    add("advantages", "idols-in-season", "Most idols found in a season", "Different idols, counted once each.",
+        [season_entry({"season": n}, len(ids), str(len(ids)), f"Season {n}") for n, ids in in_play.items()])
+    add("advantages", "idols-played-season", "Most idols played in a season", "",
+        [season_entry({"season": n}, c, str(c), f"Season {n}") for n, c in played.items()])
     return {"records": records}
 
 

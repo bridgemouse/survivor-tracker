@@ -583,3 +583,34 @@ def test_a_season_without_votes_stores_no_council(seeded):
     conn, _ = seeded
     episodes.import_season(conn, 1, finale_data())
     assert conn.execute("SELECT COUNT(*) FROM tribal_votes").fetchone()[0] == 0
+
+
+def test_advantages_are_stored_with_what_happened_to_each(seeded):
+    conn, ids = seeded
+    data = finale_data()
+    data["advantage_details"] = [{"season": 1, "version": "US", "advantage_id": 1, "advantage_type": "Hidden Immunity Idol"},
+                                 {"season": 1, "version": "US", "advantage_id": 2, "advantage_type": "Extra Vote"}]
+
+    def event(adv, cid, name, episode, **more):
+        return {"season": 1, "version": "US", "advantage_id": adv, "castaway_id": cid, "event": name, "episode": episode,
+                "sequence_id": 1, **more}
+
+    data["advantage_movement"] = [
+        event(1, "C1", "Found", 1), event(1, "C1", "Played", 2, played_for_id="C2", success="Yes", votes_nullified=3),
+        event(2, "C3", "Voted out with advantage", 3), event(1, "C9", "Found", 1)]  # C9 is not in the cast
+    episodes.import_season(conn, 1, data)
+    assert [tuple(r) for r in conn.execute("SELECT advantage_id, kind FROM advantages ORDER BY 1")] == [
+        (1, "Hidden Immunity Idol"), (2, "Extra Vote")]
+    rows = [tuple(r) for r in conn.execute(
+        "SELECT advantage_id, appearance_id, event, episode, played_for_id, success, votes_nullified FROM advantage_events "
+        "ORDER BY episode, advantage_id")]
+    assert rows == [
+        (1, ids["Ann Alpha"], "Found", 1, None, None, None),
+        (1, ids["Ann Alpha"], "Played", 2, ids["Ben Beta"], 1, 3),
+        (2, ids["Cy Gamma"], "Voted out with advantage", 3, None, None, None)]
+    episodes.import_season(conn, 1, data)
+    assert conn.execute("SELECT COUNT(*) FROM advantage_events").fetchone()[0] == 3  # importing again replaces them
+
+
+def test_the_advantage_files_are_downloaded_with_the_others():
+    assert {"advantage_details", "advantage_movement"} <= set(episodes.FILES)

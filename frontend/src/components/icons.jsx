@@ -12,6 +12,7 @@ export const CastIcon = () => <svg {...base}><circle cx="9" cy="8" r="3.2" /><pa
 export const StoryIcon = () => <svg {...base}><path d="M5 4h11l3 3v13H5zM8.5 10h7M8.5 13.5h7M8.5 17h4" /></svg>;
 export const ScoresIcon = () => <svg {...base}><path d="M5 20v-9M12 20V5M19 20v-6" /></svg>;
 export const SeasonsIcon = () => <svg {...base}><path d="M4 6h16v14H4zM4 10h16M8 3v5M16 3v5" /></svg>;
+export const AdvantageIcon = () => <svg {...base}><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2.2 2.2L15.5 10" /></svg>;
 export const PicksIcon = () => <svg {...base}><path d="M6 3h9l3 3v15H6zM9 13l2.5 2.5L15.5 11" /></svg>;
 export const CloseIcon =() => <svg {...base}><path d="M6 6l12 12M18 6L6 18" /></svg>;
 export const PrevIcon = () => <svg {...base}><path d="M15 5l-7 7 7 7" /></svg>;

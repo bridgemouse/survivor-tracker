@@ -10,7 +10,7 @@ import httpx
 
 BASE = "https://raw.githubusercontent.com/doehm/survivoR/master/dev/json/"
 FILES = ("castaways", "boot_mapping", "tribe_mapping", "episodes", "challenge_results", "vote_history", "jury_votes",
-         "season_summary", "viewers", "confessionals")
+         "season_summary", "viewers", "confessionals", "advantage_details", "advantage_movement")
 TALLY_COLUMNS = ("immunity_wins", "reward_wins", "votes_against", "right_votes", "counted_votes")
 OFF_THE_TRIBES = ("Redemption Island", "Edge of Extinction")
 USER_AGENT = "survivor-tracker/0.1 (+https://github.com/bridgemouse/survivor-tracker)"
@@ -333,6 +333,22 @@ def import_season(conn, number, data):
           person_of.get(r.get("vote_id")), person_of.get(r.get("voted_out_id")), int(bool(r.get("nullified"))),
           int(bool(r.get("tie"))))
          for r in season_rows["vote_history"] if r.get("castaway_id") in person_of and r.get("sog_id") is not None])
+
+    # Hidden advantages: what each was, and each time it was found, played, passed on or lost.
+    conn.execute("DELETE FROM advantages WHERE season_number = ?", (number,))
+    conn.execute("DELETE FROM advantage_events WHERE season_number = ?", (number,))
+    conn.executemany(
+        "INSERT OR REPLACE INTO advantages (season_number, advantage_id, kind) VALUES (?, ?, ?)",
+        [(number, int(r["advantage_id"]), r.get("advantage_type") or "Unknown")
+         for r in data.get("advantage_details", ()) if r["season"] == number and r.get("advantage_id") is not None])
+    conn.executemany(
+        "INSERT INTO advantage_events (season_number, advantage_id, sequence, appearance_id, event, episode, played_for_id, "
+        "success, votes_nullified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [(number, int(r["advantage_id"]), r.get("sequence_id"), person_of[r["castaway_id"]], r["event"],
+          r.get("episode"), person_of.get(r.get("played_for_id")),
+          {"Yes": 1, "No": 0}.get(r.get("success")), r.get("votes_nullified"))
+         for r in data.get("advantage_movement", ()) if r["season"] == number and r.get("castaway_id") in person_of
+         and r.get("advantage_id") is not None and r.get("event")])
 
     # The season's own numbers, each episode's viewers and rating, and who talked to the camera how often.
     conn.execute("DELETE FROM season_stats WHERE season_number = ?", (number,))
