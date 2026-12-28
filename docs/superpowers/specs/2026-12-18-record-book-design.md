@@ -42,6 +42,14 @@ episode and over a career, and winners with the fewest. Seasons tab: largest and
 viewers, best and worst rated episodes (at least 50 ratings). A season is a plain row with a season badge; there is
 no one to open. Same rule as the rest: only watched seasons count while spoiler protection is on.
 
+## Delivery 4: every vote (survivoR vote_history, already downloaded)
+
+The importer now also keeps each vote of each tribal council (`tribal_votes`: voter, who they voted for, round, who left,
+tie, nullified). Votes tab: the per-episode records become per council (most votes against, and staying), and gain the
+biggest unanimous vote-out (at least five votes), most rounds of voting in one council (ties and revotes), most tribal
+councils attended (career and in one season) and most votes taken at councils and stayed. Until the votes are
+imported the older per-episode records stand in.
+
 ## Later
 
 Advantage records (`advantage_details`, `advantage_movement`).

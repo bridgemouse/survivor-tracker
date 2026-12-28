@@ -211,6 +211,20 @@ CREATE TABLE IF NOT EXISTS confessionals (
   count INTEGER NOT NULL CHECK (count >= 0),
   PRIMARY KEY (season_number, episode, appearance_id)
 );
+-- Every vote at every tribal council: one row per attendee and round. target_id is null where nobody was voted for
+-- (a shot in the dark, a fire challenge), left_id is who left the council, if anyone did.
+CREATE TABLE IF NOT EXISTS tribal_votes (
+  season_number INTEGER NOT NULL REFERENCES seasons(number) ON DELETE CASCADE,
+  episode INTEGER NOT NULL,
+  council INTEGER NOT NULL,
+  round INTEGER NOT NULL DEFAULT 1,
+  voter_id INTEGER NOT NULL REFERENCES appearances(id) ON DELETE CASCADE,
+  target_id INTEGER REFERENCES appearances(id) ON DELETE CASCADE,
+  left_id INTEGER REFERENCES appearances(id) ON DELETE CASCADE,
+  nullified INTEGER NOT NULL DEFAULT 0,
+  tie INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS tribal_votes_season ON tribal_votes (season_number, episode, council);
 CREATE TABLE IF NOT EXISTS player_tallies (
   season_number INTEGER NOT NULL REFERENCES seasons(number) ON DELETE CASCADE,
   episode INTEGER NOT NULL,

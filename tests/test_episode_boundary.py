@@ -2,7 +2,7 @@ import re
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent.parent / "survivor_tracker"
-TABLES = r"(?:roster_events|tribe_events|episode_position|episode_data_status|episodes|challenge_wins|player_tallies|jury_votes|season_stats|episode_ratings|confessionals)"
+TABLES = r"(?:roster_events|tribe_events|episode_position|episode_data_status|episodes|challenge_wins|player_tallies|jury_votes|season_stats|episode_ratings|confessionals|tribal_votes)"
 TOUCHES = re.compile(rf"\b(?:FROM|JOIN|INTO|UPDATE)\s+{TABLES}\b", re.I)
 SELECTS = re.compile(rf"(?<!DELETE )\bFROM\s+{TABLES}\b", re.I)
 ALLOWED = {"spoiler.py", "db.py", "episodes.py"}

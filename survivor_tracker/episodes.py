@@ -324,6 +324,16 @@ def import_season(conn, number, data):
          for r in data.get("jury_votes", ()) if r["season"] == number
          and r.get("castaway_id") in person_of and r.get("finalist_id") in person_of])
 
+    # Every vote of every council, so a record can be about one council and not just one episode.
+    conn.execute("DELETE FROM tribal_votes WHERE season_number = ?", (number,))
+    conn.executemany(
+        "INSERT INTO tribal_votes (season_number, episode, council, round, voter_id, target_id, left_id, nullified, tie) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [(number, int(r["episode"]), int(r["sog_id"]), int(r.get("vote_order") or 1), person_of[r["castaway_id"]],
+          person_of.get(r.get("vote_id")), person_of.get(r.get("voted_out_id")), int(bool(r.get("nullified"))),
+          int(bool(r.get("tie"))))
+         for r in season_rows["vote_history"] if r.get("castaway_id") in person_of and r.get("sog_id") is not None])
+
     # The season's own numbers, each episode's viewers and rating, and who talked to the camera how often.
     conn.execute("DELETE FROM season_stats WHERE season_number = ?", (number,))
     conn.execute("DELETE FROM episode_ratings WHERE season_number = ?", (number,))

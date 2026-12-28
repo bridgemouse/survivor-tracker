@@ -99,12 +99,22 @@ def build(data):
     def where(row):
         return f"{_season_label(seasons, row['season'])}, episode {row['episode']}"
 
-    add("votes", "votes-episode", "Most votes against in one episode", "",
-        [entry(e, e["votes"], str(e["votes"]), e["season"], e["episode"],
-               f"{where(e)}, {'went home' if e['left'] else 'stayed'}") for e in episodes if e["votes"] > 0])
-    add("votes", "votes-survived", "Most votes against in one episode, and stayed", "",
-        [entry(e, e["votes"], str(e["votes"]), e["season"], e["episode"], where(e))
-         for e in episodes if e["votes"] > 0 and not e["left"]])
+    councils = data.get("councils", [])
+    if councils:
+        # Per council, which is more exact than per episode: an episode can hold more than one.
+        votes = [(c, a) for c in councils for a in c["against"] if a["votes"] > 0]
+        add("votes", "votes-episode", "Most votes against at one tribal council", "In the first round of voting.",
+            [entry(a, a["votes"], str(a["votes"]), c["season"], c["episode"],
+                   f"{where(c)}, {'went home' if a['left'] else 'stayed'}") for c, a in votes])
+        add("votes", "votes-survived", "Most votes against at one tribal council, and stayed", "",
+            [entry(a, a["votes"], str(a["votes"]), c["season"], c["episode"], where(c)) for c, a in votes if not a["left"]])
+    else:
+        add("votes", "votes-episode", "Most votes against in one episode", "",
+            [entry(e, e["votes"], str(e["votes"]), e["season"], e["episode"],
+                   f"{where(e)}, {'went home' if e['left'] else 'stayed'}") for e in episodes if e["votes"] > 0])
+        add("votes", "votes-survived", "Most votes against in one episode, and stayed", "",
+            [entry(e, e["votes"], str(e["votes"]), e["season"], e["episode"], where(e))
+             for e in episodes if e["votes"] > 0 and not e["left"]])
     add("votes", "votes-season", "Most votes received in one season", "",
         [entry(p, p["votes"], str(p["votes"]), p["season"], detail=_season_label(seasons, p["season"]))
          for p in players if p["votes"] > 0])
@@ -117,6 +127,35 @@ def build(data):
     add("votes", "no-wrong-votes", "Most votes cast without a wrong one", "In one season, every counted vote right.",
         [entry(p, p["counted"], str(p["counted"]), p["season"], detail=_season_label(seasons, p["season"]))
          for p in players if p["counted"] >= 3 and p["right"] == p["counted"]])
+    if councils:
+        known = {p["person_key"]: p for p in players}
+        gone = [c for c in councils if c["left"]]
+        add("votes", "vote-unanimous", "Biggest unanimous vote-out", "Every vote in the first round for the one who left.",
+            [entry(c["left"], c["voters"], str(c["voters"]), c["season"], c["episode"], where(c))
+             for c in gone if c["voters"] >= 5 and any(a["left"] and a["votes"] == c["voters"] for a in c["against"])])
+        add("votes", "vote-rounds", "Most rounds of voting in one council", "Ties and revotes.",
+            [entry(c["left"], c["rounds"], str(c["rounds"]), c["season"], c["episode"], where(c))
+             for c in gone if c["rounds"] >= 2])
+        went, taken, seasons_at = {}, {}, {}
+        for c in councils:
+            for key in c["attended"]:
+                went[key] = went.get(key, 0) + 1
+                seasons_at[key, c["season"]] = seasons_at.get((key, c["season"]), 0) + 1
+            for a in c["against"]:
+                if not a["left"]:
+                    taken[a["person_key"]] = taken.get(a["person_key"], 0) + a["votes"]
+        def person_row(key, **more):
+            p = known.get(key)
+            return None if p is None else {**who(p), **more}
+        add("votes", "attend-career", "Most tribal councils attended", "Over every season counted.",
+            [entry(row, n, str(n)) for k, n in went.items() if (row := person_row(k, last=max(
+                (s for (key, s) in seasons_at if key == k), default=None)))])
+        add("votes", "attend-season", "Most tribal councils attended in one season", "",
+            [entry(row, n, str(n), s, detail=_season_label(seasons, s))
+             for (k, s), n in seasons_at.items() if (row := person_row(k))])
+        add("votes", "votes-survived-career", "Most votes taken at councils, and stayed", "Over every season counted.",
+            [entry(row, n, str(n)) for k, n in taken.items() if (row := person_row(k, last=max(
+                (s for (key, s) in seasons_at if key == k), default=None)))])
 
     # Finales: each season's final tribal council, read as the winner against the rest of the finalists.
     results = []

@@ -264,3 +264,76 @@ def test_winners_with_the_fewest_confessionals_are_those_who_won(book):
 def test_a_season_with_two_tribes_is_not_a_record_for_starting_tribes(book):
     data = spoiler.record_data(book, 1, reveal=True)
     assert names(record(data, "tribes-most")) == [("Season 2 title", 3)]
+
+
+@pytest.fixture
+def councils(book):
+    """Votes by council. Season 1, episode 5: Ann, Ben and Dee vote Cy out; Cy votes Ann. Season 3, episode 2: a 2-2
+    tie between Ben and Ann, then a revote that sends Ben out."""
+    ids = {(r["season_number"], r["name"]): r["id"] for r in book.execute(
+        "SELECT a.id, a.season_number, p.name FROM appearances a JOIN people p ON p.id = a.person_id")}
+
+    def vote(season, episode, council, round_, voter, target, left, tie=0):
+        book.execute("INSERT INTO tribal_votes (season_number, episode, council, round, voter_id, target_id, left_id, "
+                     "nullified, tie) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)",
+                     (season, episode, council, round_, ids[season, voter], ids[season, target], ids[season, left], tie))
+
+    for voter, target in (("Ann Alpha", "Cy Gamma"), ("Ben Beta", "Cy Gamma"), ("Dee Delta", "Cy Gamma"), ("Cy Gamma", "Ann Alpha")):
+        vote(1, 5, 1, 1, voter, target, "Cy Gamma")
+    for voter, target in (("Ann Alpha", "Ben Beta"), ("Ben Beta", "Ann Alpha"), ("Cy Gamma", "Ann Alpha"), ("Dee Delta", "Ben Beta")):
+        vote(3, 2, 1, 1, voter, target, "Ben Beta", tie=1)
+    vote(3, 2, 1, 2, "Cy Gamma", "Ben Beta", "Ben Beta", tie=1)
+    vote(3, 2, 1, 2, "Dee Delta", "Ben Beta", "Ben Beta", tie=1)
+    book.commit()
+    return book
+
+
+def test_votes_are_ranked_by_council_once_the_votes_are_stored(councils):
+    data = spoiler.record_data(councils, 1)
+    assert [c["season"] for c in data["councils"]] == [1]
+    rec = record(data, "votes-episode")
+    assert rec["title"] == "Most votes against at one tribal council"
+    assert [(e["name"], e["value"], e["detail"].rsplit(", ", 1)[1]) for e in rec["entries"]] == [
+        ("Cy Gamma", 3, "went home"), ("Ann Alpha", 1, "stayed")]
+    assert names(record(data, "votes-survived")) == [("Ann Alpha", 1)]
+
+
+def test_a_tied_vote_and_its_revote_are_a_council_with_two_rounds(councils):
+    data = spoiler.record_data(councils, 1, reveal=True)
+    rounds = record(data, "vote-rounds")["entries"]
+    assert [(e["name"], e["value"], e["season"], e["episode"]) for e in rounds] == [("Ben Beta", 2, 3, 2)]
+    assert record(spoiler.record_data(councils, 1), "vote-rounds")["entries"] == []  # season 3 is not counted
+    both = names(record(data, "votes-episode"))
+    assert ("Ben Beta", 2) in both and ("Ann Alpha", 2) in both  # the tie counts the first round only
+
+
+def test_who_was_at_the_most_councils_counts_only_the_seasons_counted(councils):
+    on = names(record(spoiler.record_data(councils, 1), "attend-career"))
+    assert sorted(on) == [("Ann Alpha", 1), ("Ben Beta", 1), ("Cy Gamma", 1), ("Dee Delta", 1)]
+    off = dict(names(record(spoiler.record_data(councils, 1, reveal=True), "attend-career")))
+    assert off == {"Ann Alpha": 2, "Ben Beta": 2, "Cy Gamma": 2, "Dee Delta": 2}
+
+
+def test_votes_taken_at_councils_by_someone_who_stayed_add_up_over_a_career(councils):
+    off = dict(names(record(spoiler.record_data(councils, 1, reveal=True), "votes-survived-career")))
+    assert off == {"Ann Alpha": 3}  # one in season 1, two in the tie; Cy and Ben were the ones who left
+
+
+def test_without_stored_votes_the_older_per_episode_records_stand_in(book):
+    data = spoiler.record_data(book, 1)
+    assert data["councils"] == []
+    assert record(data, "votes-episode")["title"] == "Most votes against in one episode"
+    assert "vote-rounds" not in [r["id"] for r in records.build(data)["records"]]  # the council records wait for the votes
+
+
+def test_a_unanimous_vote_needs_five_votes_and_all_of_them_for_the_one_who_left():
+    person = lambda n: {"person_key": n, "name": n.title(), "image": None}
+    def council(season, votes_for_left, other):
+        against = [{**person("gone"), "votes": votes_for_left, "left": True}]
+        if other:
+            against.append({**person("other"), "votes": other, "left": False})
+        return {"season": season, "episode": 4, "rounds": 1, "tie": False, "attended": [], "left": person("gone"),
+                "against": against, "voters": votes_for_left + other}
+    data = {"seasons": [{"number": n, "title": f"T{n}"} for n in (1, 2, 3)], "players": [], "episodes": [],
+            "councils": [council(1, 7, 0), council(2, 6, 1), council(3, 4, 0)]}
+    assert [(e["season"], e["value"]) for e in record(data, "vote-unanimous")["entries"]] == [(1, 7)]

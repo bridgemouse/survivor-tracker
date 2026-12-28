@@ -869,7 +869,7 @@ def record_data(conn, household, reveal=False):
     seasons = [dict(r) for r in conn.execute(
         f"SELECT s.number, s.title FROM seasons s JOIN {WATCH} w ON w.season_number = s.number "
         "WHERE w.status = 'watched' OR ? ORDER BY s.number", (household, int(reveal)))]
-    out = {"seasons": seasons, "total_seasons": total, "revealed": bool(reveal), "players": [], "episodes": [], "finals": [], "seasons_info": [], "ratings": [], "talks": []}
+    out = {"seasons": seasons, "total_seasons": total, "revealed": bool(reveal), "players": [], "episodes": [], "finals": [], "seasons_info": [], "ratings": [], "talks": [], "councils": []}
     numbers = [s["number"] for s in seasons]
     if not numbers:
         return out
@@ -923,10 +923,46 @@ def record_data(conn, household, reveal=False):
         f"SELECT season_number, COUNT(*) AS n FROM episodes WHERE season_number IN ({marks}) GROUP BY 1", numbers)}
     for info in out["seasons_info"]:
         info["episodes"] = episodes_in.get(info["season"])
+    out["councils"] = _councils(conn, numbers, people)
     out["ratings"] = [dict(r) for r in conn.execute(
         "SELECT season_number AS season, episode, viewers, rating, n_ratings FROM episode_ratings "
         f"WHERE season_number IN ({marks}) ORDER BY season_number, episode", numbers)]
     return out
+
+
+def _councils(conn, numbers, people):
+    """Each tribal council of the seasons counted: who was there, the first-round votes against each person, who
+    left, and how many rounds it took. Councils with no votes at all (a withdrawal) are left out."""
+    marks = ",".join("?" * len(numbers))
+    found = {}
+    for r in conn.execute(
+        "SELECT season_number, episode, council, round, voter_id, target_id, left_id, nullified, tie FROM tribal_votes "
+        f"WHERE season_number IN ({marks}) ORDER BY season_number, episode, council", numbers
+    ):
+        c = found.setdefault((r["season_number"], r["episode"], r["council"]),
+                             {"season": r["season_number"], "episode": r["episode"], "attended": set(), "against": {},
+                              "left": None, "rounds": 1, "tie": False})
+        if r["round"] == 1:
+            c["attended"].add(r["voter_id"])
+            if r["target_id"] is not None and not r["nullified"]:
+                c["against"][r["target_id"]] = c["against"].get(r["target_id"], 0) + 1
+        c["rounds"] = max(c["rounds"], r["round"])
+        c["tie"] = c["tie"] or bool(r["tie"])
+        if r["left_id"] is not None:
+            c["left"] = r["left_id"]
+    person = lambda i: {k: people[i][k] for k in ("person_key", "name", "image")}
+    councils = []
+    for c in found.values():
+        if not c["attended"] or any(i not in people for i in c["attended"]):
+            continue
+        councils.append({
+            "season": c["season"], "episode": c["episode"], "rounds": c["rounds"], "tie": c["tie"],
+            "attended": [people[i]["person_key"] for i in c["attended"]],
+            "against": [{**person(i), "votes": n, "left": i == c["left"]} for i, n in c["against"].items() if i in people],
+            "left": person(c["left"]) if c["left"] in people else None,
+            "voters": sum(c["against"].values()),
+        })
+    return councils
 
 
 def _finals(conn, numbers, people):

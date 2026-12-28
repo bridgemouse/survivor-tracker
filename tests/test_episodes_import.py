@@ -556,3 +556,30 @@ def test_season_numbers_ratings_and_confessionals_are_stored(seeded):
 
 def test_the_season_files_are_downloaded_with_the_others():
     assert {"season_summary", "viewers", "confessionals"} <= set(episodes.FILES)
+
+
+def test_every_vote_of_a_council_is_stored_with_its_round_and_who_left(seeded):
+    conn, ids = seeded
+    revote = {**ballot("C2", "C1", "C1", 2), "vote_order": 2, "tie": True, "sog_id": 7}
+    data = {**DATA, "vote_history": [
+        ballot("C1", "C2", "C2", 2), ballot("C3", "C2", "C2", 2),
+        {**ballot("C4", None, "C2", 2), "vote_id": None},  # there, but nobody to vote for
+        ballot("ZZ", "C1", "C2", 2),                       # not in the cast: left out
+        revote]}
+    episodes.import_season(conn, 1, data)
+    rows = [tuple(r) for r in conn.execute(
+        "SELECT episode, council, round, voter_id, target_id, left_id, tie FROM tribal_votes ORDER BY council, voter_id")]
+    assert rows == [
+        (2, 1, 1, ids["Ann Alpha"], ids["Ben Beta"], ids["Ben Beta"], 0),
+        (2, 1, 1, ids["Cy Gamma"], ids["Ben Beta"], ids["Ben Beta"], 0),
+        (2, 1, 1, ids["Dee Delta"], None, ids["Ben Beta"], 0),
+        (2, 7, 2, ids["Ben Beta"], ids["Ann Alpha"], ids["Ann Alpha"], 1),
+    ]
+    episodes.import_season(conn, 1, data)
+    assert conn.execute("SELECT COUNT(*) FROM tribal_votes").fetchone()[0] == 4  # importing again replaces them
+
+
+def test_a_season_without_votes_stores_no_council(seeded):
+    conn, _ = seeded
+    episodes.import_season(conn, 1, finale_data())
+    assert conn.execute("SELECT COUNT(*) FROM tribal_votes").fetchone()[0] == 0
