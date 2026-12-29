@@ -35,7 +35,7 @@ def label_of(step):
 
 
 class GameError(Exception):
-    """A refused move: nothing_to_undo, closed, frozen, not_offered, same_person, official, not_reached, no_episode_data, no_such_step, not_ready, already_added, already_done or outcome_needed."""
+    """A refused move: nothing_to_undo, closed, frozen, not_offered, same_person, official, not_reached, no_episode_data, no_such_step, not_ready, already_added, already_done, outcome_needed, two_needed or has_votes."""
 
     def __init__(self, code):
         super().__init__(code)
@@ -60,23 +60,24 @@ def _tribe_names(conn, number):
 
 def _episode_state(conn, household, number, episode):
     """The curveball switches and which steps are open for an episode; a fresh episode has the Reward Challenge open."""
-    row = conn.execute("SELECT no_reward, nobody_home, extra, opened FROM game_episodes "
+    row = conn.execute("SELECT no_reward, nobody_home, extra, opened, two_winners FROM game_episodes "
                        "WHERE household_id = ? AND season_number = ? AND episode = ?",
                        (household, number, episode)).fetchone()
     if row is None:
-        return {"no_reward": False, "nobody_home": False, "extra": [], "opened": ["reward"]}
+        return {"no_reward": False, "nobody_home": False, "extra": [], "opened": ["reward"], "two": []}
     return {"no_reward": bool(row["no_reward"]), "nobody_home": bool(row["nobody_home"]),
-            "extra": [s for s in row["extra"].split(",") if s], "opened": row["opened"].split(",")}
+            "extra": [s for s in row["extra"].split(",") if s], "opened": row["opened"].split(","),
+            "two": [s for s in row["two_winners"].split(",") if s]}
 
 
 def _save_state(conn, household, number, episode, state):
     conn.execute(
-        "INSERT INTO game_episodes (household_id, season_number, episode, no_reward, nobody_home, extra, opened) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(household_id, season_number, episode) DO UPDATE SET "
+        "INSERT INTO game_episodes (household_id, season_number, episode, no_reward, nobody_home, extra, opened, "
+        "two_winners) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(household_id, season_number, episode) DO UPDATE SET "
         "no_reward = excluded.no_reward, nobody_home = excluded.nobody_home, extra = excluded.extra, "
-        "opened = excluded.opened",
+        "opened = excluded.opened, two_winners = excluded.two_winners",
         (household, number, episode, int(state["no_reward"]), int(state["nobody_home"]),
-         ",".join(state["extra"]), ",".join(state["opened"])))
+         ",".join(state["extra"]), ",".join(state["opened"]), ",".join(state["two"])))
 
 
 def _shown_extra(state):
@@ -97,7 +98,7 @@ def _votes(conn, household, number):
     """{episode: {step: {viewer id: row}}}"""
     found = {}
     for row in conn.execute(
-        "SELECT p.viewer_id, p.episode, p.step, p.tribe_key, p.person_id FROM votes p "
+        "SELECT p.viewer_id, p.episode, p.step, p.tribe_key, p.person_id, p.second_id FROM votes p "
         "JOIN viewers v ON v.id = p.viewer_id WHERE v.household_id = ? AND p.season_number = ?", (household, number)
     ):
         found.setdefault(row["episode"], {}).setdefault(row["step"], {})[row["viewer_id"]] = row
@@ -210,7 +211,17 @@ class _Names:
         if row["tribe_key"]:
             return {"kind": "tribe", "key": row["tribe_key"], "label": self.tribes.get(row["tribe_key"], "?")}
         person = self.people[row["person_id"]]
+        if row["second_id"] is not None:  # two winners: both picks
+            other = self.people[row["second_id"]]
+            return {"kind": "people", "key": person["person_key"], "keys": [person["person_key"], other["person_key"]],
+                    "label": f"{person['name']} and {other['name']}"}
         return {"kind": "person", "key": person["person_key"], "label": person["name"]}
+
+    def picks(self, row, won):
+        """Each of two picks and whether it won: None unless the vote was for two."""
+        if row["second_id"] is None or won is None:
+            return None
+        return [{"label": self.people[i]["name"], "right": i in won["people"]} for i in (row["person_id"], row["second_id"])]
 
     def labels(self, tribes=(), people=()):
         return sorted([self.tribes.get(t, "?") for t in tribes] + [self.people[p]["name"] for p in people],
@@ -230,7 +241,8 @@ def _right(step, row, outcome, own=None, wins=False):
     kind = kind_of(step)
     if kind in CHOICE_OF_TRIBE:
         won = own if own is not None else outcome[kind]
-        return row["tribe_key"] in won["tribes"] or row["person_id"] in won["people"]
+        return (row["tribe_key"] in won["tribes"] or row["person_id"] in won["people"]
+                or (row["second_id"] is not None and row["second_id"] in won["people"]))
     if kind == "final":
         return None if outcome["winner"] is None else row["person_id"] == outcome["winner"]
     if kind == "choice":
@@ -242,6 +254,17 @@ def _right(step, row, outcome, own=None, wins=False):
     if own is not None:
         return row["person_id"] in own["people"]
     return row["person_id"] in outcome["exits"]
+
+
+def _call(names, step, row, outcome, own, wins):
+    """One cast vote as the score shows it: what was chosen and whether it was right (None until known).
+
+    A vote for two winners is right when either won; `picks` says how each of the two did.
+    """
+    call = {"label": names.choice(row)["label"], "right": _right(step, row, outcome, own, wins)}
+    if row["second_id"] is not None and outcome is not None:
+        call["picks"] = names.picks(row, own if own is not None else outcome[kind_of(step)])
+    return call
 
 
 def _choices(tribes):
@@ -308,9 +331,7 @@ def _history(conn, household, number, upto, members, names, official, outcomes, 
         cast, points = {}, {}
         for step in past_steps:
             for who, row in votes.get(past, {}).get(step, {}).items():
-                choice = names.choice(row)
-                cast.setdefault(who, {})[step] = {"label": choice["label"],
-                                                  "right": _right(step, row, outcome, own.get(step), "choice" in past_steps)}
+                cast.setdefault(who, {})[step] = _call(names, step, row, outcome, own.get(step), "choice" in past_steps)
         if outcome is not None:
             points = {who: sum(bool(call["right"]) for call in calls.values()) for who, calls in cast.items()}
         for who, score in points.items():
@@ -346,9 +367,7 @@ def _live_entry(episode, steps, done, step_out, now, names):
     cast = {}
     for step in done:
         for who, row in now.get(step, {}).items():
-            choice = names.choice(row)
-            cast.setdefault(who, {})[step] = {"label": choice["label"],
-                                              "right": _right(step, row, outcome, step_out.get(step), "choice" in steps)}
+            cast.setdefault(who, {})[step] = _call(names, step, row, outcome, step_out.get(step), "choice" in steps)
     return {
         "episode": episode, "source": "live", "live": True, "steps": list(done),
         "reward": names.labels(outcome["reward"]["tribes"], outcome["reward"]["people"]),
@@ -417,6 +436,7 @@ def board(conn, household, viewer_id, number):
             "key": step, "label": label_of(step), "opened": opened or finished,
             "locked": sorted(now.get(step, {})), "read": read(step) or finished,
             "done": ended,
+            "two": step in state["two"],
             # the data has this step's result, so finishing it asks for nothing
             # (told only once everyone has voted: the step has then been watched)
             "known": read(step) and step in known and step not in done,
@@ -528,7 +548,8 @@ def _playing(conn, household, number, episode):
 
 
 def vote(conn, household, viewer_id, number, episode, step, choice):
-    """Lock in a viewer's vote on a step. `choice` is {"tribe": key} or {"person": person key}."""
+    """Lock in a viewer's vote on a step. `choice` is {"tribe": key}, {"person": person key} or, for a step won by
+    two players, {"people": [person key, person key]}."""
     conn.execute("BEGIN IMMEDIATE")  # a change must not slip in after the other vote has opened the seals
     try:
         base = _playing(conn, household, number, episode)
@@ -547,17 +568,30 @@ def vote(conn, household, viewer_id, number, episode, step, choice):
             raise GameError("frozen")
         ids = _ids(conn, number, base["tribes"])
         tribe, person = choice.get("tribe"), ids.get(choice.get("person"))
-        if (tribe is None) == (person is None):
+        pair = choice.get("people")
+        second = None
+        if pair is not None:  # two players, for a step that two players won
+            if (tribe, choice.get("person")) != (None, None) or step not in state["two"]:
+                raise GameError("not_offered")
+            if len(pair) != 2 or len(set(pair)) != 2 or not all(k in ids for k in pair):
+                raise GameError("not_offered")
+            person, second = ids[pair[0]], ids[pair[1]]
+        elif (tribe is None) == (person is None):
             raise GameError("not_offered")
+        elif step in state["two"]:
+            raise GameError("two_needed" if person is not None else "not_offered")
         if tribe is not None and (kind not in CHOICE_OF_TRIBE or tribe not in {t["key"] for t in base["tribes"]}):
             raise GameError("not_offered")
-        if person is not None and person in _excluded(step, _earlier(conn, household, number, episode, steps, step, done)):
-            raise GameError("not_offered")  # gone, safe or saved by what the earlier steps settled
+        if person is not None:
+            gone = _excluded(step, _earlier(conn, household, number, episode, steps, step, done))
+            if person in gone or second in gone:
+                raise GameError("not_offered")  # gone, safe or saved by what the earlier steps settled
         conn.execute(
-            "INSERT INTO votes (viewer_id, season_number, episode, step, tribe_key, person_id, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(viewer_id, season_number, episode, step) DO UPDATE SET "
-            "tribe_key = excluded.tribe_key, person_id = excluded.person_id, updated_at = excluded.updated_at",
-            (viewer_id, number, episode, step, tribe, person, db.now_iso()),
+            "INSERT INTO votes (viewer_id, season_number, episode, step, tribe_key, person_id, second_id, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(viewer_id, season_number, episode, step) DO UPDATE SET "
+            "tribe_key = excluded.tribe_key, person_id = excluded.person_id, second_id = excluded.second_id, "
+            "updated_at = excluded.updated_at",
+            (viewer_id, number, episode, step, tribe, person, second, db.now_iso()),
         )
         conn.commit()
     except BaseException:
@@ -593,13 +627,30 @@ def _remove_last(state):
     gone = shown[-1]
     state["extra"] = [s for s in state["extra"] if s != gone]
     state["opened"] = [s for s in state["opened"] if s != gone]
+    state["two"] = [s for s in state["two"] if s != gone]
     return gone
 
 
-def set_curveballs(conn, household, number, episode, no_reward=None, nobody_home=None, add=None, remove_last=None):
+def _set_two_winners(conn, household, number, episode, state, done, wanted):
+    """Make `wanted` the Immunity Challenges won by two players. One nobody has voted in can be switched either way."""
+    steps = _steps(state)
+    if any(s not in steps or kind_of(s) != "immunity" for s in wanted):
+        raise GameError("no_such_step")
+    wanted = [s for s in steps if s in set(wanted)]
+    voted = _votes(conn, household, number).get(episode, {})
+    for step in set(wanted) ^ set(state["two"]):
+        if step in done or voted.get(step):
+            raise GameError("has_votes")
+    state["two"] = wanted
+
+
+def set_curveballs(conn, household, number, episode, no_reward=None, nobody_home=None, add=None, remove_last=None,
+                   two_winners=None):
     """Change the steps of the episode being played; None leaves a switch as it is.
 
     `add` puts one more step at the end (immunity, tribal, fire or final); `remove_last` takes the last added one away.
+    `two_winners` lists the Immunity Challenges that two players won: each person then picks two. A step with a vote
+    in it cannot be switched, because that vote was for the other kind of result.
     """
     conn.execute("BEGIN IMMEDIATE")
     try:
@@ -626,6 +677,8 @@ def set_curveballs(conn, household, number, episode, no_reward=None, nobody_home
             done = [s for s in done if s != gone]
         if add is not None:
             _add_step(state, add, done)
+        if two_winners is not None:
+            _set_two_winners(conn, household, number, episode, state, done, two_winners)
         _save_state(conn, household, number, episode, state)
         conn.commit()
     except BaseException:
@@ -633,7 +686,7 @@ def set_curveballs(conn, household, number, episode, no_reward=None, nobody_home
         raise
 
 
-def _clean_outcome(step, outcome, base, ids, excluded):
+def _clean_outcome(step, outcome, base, ids, excluded, two=False):
     """What a typed-in result for `step` says, checked against who was offered: {"tribes": set, "people": set}."""
     kind = kind_of(step)
     outcome = outcome or {}
@@ -648,6 +701,8 @@ def _clean_outcome(step, outcome, base, ids, excluded):
         raise GameError("outcome_needed")
     if kind in ("choice", "fire", "final") and len(people) != 1:
         raise GameError("not_offered")
+    if two and (tribes or len(people) != 2):
+        raise GameError("not_offered")  # the step was won by two players
     return {"tribes": tribes, "people": {ids[p] for p in people}}
 
 
@@ -672,7 +727,7 @@ def finish_step(conn, household, number, episode, step, outcome=None):
         if step not in spoiler.official_step_known(conn, household, number, episode, steps):
             ids = _ids(conn, number, base["tribes"])
             earlier = _earlier(conn, household, number, episode, steps, step, done)
-            clean = _clean_outcome(step, outcome, base, ids, _excluded(step, earlier))
+            clean = _clean_outcome(step, outcome, base, ids, _excluded(step, earlier), step in state["two"])
             for key in clean["tribes"]:
                 conn.execute("INSERT INTO step_results (household_id, season_number, episode, step, tribe_key) "
                              "VALUES (?, ?, ?, ?, ?)", (household, number, episode, step, key))

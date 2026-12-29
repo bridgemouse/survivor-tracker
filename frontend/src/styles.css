@@ -445,6 +445,8 @@ select { width:100%; background:var(--lagoon); border:1px solid var(--reef-line)
 .called tbody th { font:700 1.1rem/1.2 var(--display); color:var(--sand); }
 .called td { color:var(--mist); overflow-wrap:anywhere; }
 .called td.right { color:var(--idol); font-weight:700; }
+.called td .pick { display:block; font-weight:400; }
+.called td .pick.won { color:var(--idol); font-weight:700; }
 .flame { position:relative; display:inline-block; width:12px; height:14px; margin-right:4px; }
 .flame::before { bottom:0; }
 

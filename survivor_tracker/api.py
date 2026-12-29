@@ -46,9 +46,10 @@ class SessionBody(BaseModel):
 
 
 class Choice(BaseModel):
-    """A tribe or one player, never both."""
+    """A tribe, one player, or two players (for a step that two players won)."""
     tribe: Optional[str] = None
     person: Optional[str] = None
+    people: Optional[list[str]] = Field(None, max_length=2)
 
 
 class VoteBody(BaseModel):
@@ -64,6 +65,7 @@ class StepsBody(BaseModel):
     nobody_home: Optional[bool] = None
     add: Optional[Literal["immunity", "tribal", "fire", "final"]] = None
     remove_last: Optional[bool] = None
+    two_winners: Optional[list[str]] = Field(None, max_length=10)
 
 
 class EpisodeOnly(BaseModel):
@@ -296,7 +298,7 @@ def create_app(db_path, images_dir, frontend_dir=None, runner=None, meta_path="s
         except spoiler.EpisodeError as exc:
             raise episode_refusal(exc) from None
         except game.GameError as exc:
-            raise HTTPException(422 if exc.code in ("not_offered", "no_such_step", "outcome_needed") else 409, exc.code) from None
+            raise HTTPException(422 if exc.code in ("not_offered", "no_such_step", "outcome_needed", "two_needed") else 409, exc.code) from None
 
     @app.get("/api/seasons/{number}/game")
     def get_game(request: Request, number: int, conn=Depends(get_conn), mine=Depends(household)):
@@ -337,7 +339,7 @@ def create_app(db_path, images_dir, frontend_dir=None, runner=None, meta_path="s
         person_of(request, conn, mine)
         game_board(conn, request, mine, number)
         play(lambda: game.set_curveballs(conn, mine, number, body.episode, body.no_reward, body.nobody_home,
-                                         body.add, body.remove_last))
+                                         body.add, body.remove_last, body.two_winners))
         return game_board(conn, request, mine, number)
 
     @app.put("/api/seasons/{number}/undo")

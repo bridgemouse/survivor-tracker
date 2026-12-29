@@ -585,3 +585,100 @@ test('fire-making is asked as who wins it after a pick step, and as who goes hom
   show();
   expect(await screen.findByRole('heading', { name: 'Who goes home?' })).toBeInTheDocument();
 });
+
+// Two players won immunity: each person picks two.
+const twoGame = (extra = {}) => game({
+  steps: [step('immunity', IMMUNITY, { opened: true, two: true }), step('tribal', COUNCIL)], ...extra,
+});
+
+test('two players can have won immunity, and the switch is saved for the step', async () => {
+  api.putSteps.mockResolvedValue(twoGame());
+  show();
+  await screen.findByRole('button', { name: 'Lock in my vote' });
+  expect(screen.queryByRole('button', { name: 'Two players won' })).not.toBeInTheDocument();
+  await press('One player won instead');
+  await press('Two players won');
+  expect(api.putSteps).toHaveBeenCalledWith(4, { episode: 8, two_winners: ['immunity'] });
+  expect(await screen.findByRole('heading', { name: 'Who wins immunity? Pick two.' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'A tribe won instead' })).not.toBeInTheDocument();
+});
+
+test('a vote for two players needs both before it can be locked, and sends them together', async () => {
+  api.getGame.mockResolvedValue(twoGame());
+  api.putVote.mockResolvedValue(waiting());
+  show();
+  const lock = await screen.findByRole('button', { name: 'Lock in my vote' });
+  const faces = within(region('Who wins immunity? Pick two.'));
+  await userEvent.click(faces.getByRole('button', { name: 'Ann Alpha, Tala' }));
+  expect(lock).toBeDisabled();
+  await userEvent.click(faces.getByRole('button', { name: 'Cy Gamma, Moku' }));
+  expect(within(screen.getByRole('group', { name: 'Your vote' })).getByText('Ann and Cy')).toBeInTheDocument();
+  await userEvent.click(lock);
+  expect(api.putVote).toHaveBeenCalledWith(4, { episode: 8, step: 'immunity', choice: { people: ['ann', 'cy'] } });
+});
+
+test('picking a third player takes the first one off, so there are always two', async () => {
+  api.getGame.mockResolvedValue(twoGame());
+  show();
+  await screen.findByRole('button', { name: 'Lock in my vote' });
+  const faces = within(region('Who wins immunity? Pick two.'));
+  for (const who of ['Ann Alpha, Tala', 'Cy Gamma, Moku', 'Dee Delta, Moku']) await userEvent.click(faces.getByRole('button', { name: who }));
+  expect(faces.getByRole('button', { name: 'Ann Alpha, Tala' })).toHaveAttribute('aria-pressed', 'false');
+  expect(faces.getByRole('button', { name: 'Cy Gamma, Moku' })).toHaveAttribute('aria-pressed', 'true');
+  expect(faces.getByRole('button', { name: 'Dee Delta, Moku' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the result of a step two players won asks for two players', async () => {
+  const done = twoGame({
+    steps: [step('immunity', IMMUNITY, { opened: true, locked: [1, 2], read: true, two: true }), step('tribal', COUNCIL)],
+    votes: { immunity: { 1: { kind: 'people', key: 'ann', keys: ['ann', 'cy'], label: 'Ann Alpha and Cy Gamma' },
+                         2: { kind: 'people', key: 'dee', keys: ['dee', 'ben'], label: 'Dee Delta and Ben Beta' } }, tribal: {} },
+  });
+  api.getGame.mockResolvedValue(done);
+  api.putFinishStep.mockResolvedValue(council());
+  show();
+  expect(await screen.findByText('Ann Alpha and Cy Gamma')).toBeInTheDocument();
+  await press('Finish Immunity Challenge');
+  expect(await screen.findByRole('heading', { name: 'Who won immunity? Pick two.' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'A tribe won instead' })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Ann Alpha, Tala' }));
+  expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  await userEvent.click(screen.getByRole('button', { name: 'Ben Beta, Tala' }));
+  await press('Continue');
+  expect(screen.getByText(/Immunity: Ann and Ben/)).toBeInTheDocument();
+  await press('Yes, finish Immunity Challenge');
+  expect(api.putFinishStep).toHaveBeenCalledWith(4, { episode: 8, step: 'immunity', tribes: [], people: ['ann', 'ben'] });
+});
+
+test('changing a vote for two players starts from both of them', async () => {
+  api.getGame.mockResolvedValue(twoGame({
+    steps: [step('immunity', IMMUNITY, { opened: true, locked: [1], two: true }), step('tribal', COUNCIL)],
+    votes: { immunity: { 1: { kind: 'people', key: 'ann', keys: ['ann', 'cy'], label: 'Ann Alpha and Cy Gamma' } }, tribal: {} },
+  }));
+  show();
+  await userEvent.click(await screen.findByRole('button', { name: 'Change my vote' }));
+  const faces = within(region('Who wins immunity? Pick two.'));
+  expect(faces.getByRole('button', { name: 'Ann Alpha, Tala' })).toHaveAttribute('aria-pressed', 'true');
+  expect(faces.getByRole('button', { name: 'Cy Gamma, Moku' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'Lock in my vote' })).toBeEnabled();
+});
+
+test('a vote for two players shows each pick, and which of them won', async () => {
+  api.getGame.mockResolvedValue({
+    ...scored, totals: { 1: 5, 2: 4 },
+    history: [{ episode: 9, source: 'live', live: true, can_tap: false, steps: ['immunity'], reward: [], immunity: ['Ann Alpha', 'Cy Gamma'], exits: [], winner: null,
+      points: { 1: 1, 2: 1 }, votes: {
+        1: { immunity: { label: 'Ann Alpha and Cy Gamma', right: true, picks: [{ label: 'Ann Alpha', right: true }, { label: 'Cy Gamma', right: true }] } },
+        2: { immunity: { label: 'Ben Beta and Cy Gamma', right: true, picks: [{ label: 'Ben Beta', right: false }, { label: 'Cy Gamma', right: true }] } },
+      } }, ...scored.history],
+  });
+  show({ episode: 9 });
+  await userEvent.click(await screen.findByRole('button', { name: 'Score' }));
+  const section = screen.getByRole('heading', { name: 'Episode 9, so far' }).closest('section');
+  const sam = within(section).getByRole('row', { name: /Sam/ });
+  expect(within(sam).getByText('Ben Beta')).toBeInTheDocument();
+  expect(within(sam).queryByText('Ben Beta (won)')).not.toBeInTheDocument();
+  expect(within(sam).getByText('Cy Gamma')).toBeInTheDocument();
+  expect(within(sam).getAllByText('(won)')).toHaveLength(1);
+  expect(within(within(section).getByRole('row', { name: /You/ })).getAllByText('(won)')).toHaveLength(2);
+});

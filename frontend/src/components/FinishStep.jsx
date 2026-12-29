@@ -22,7 +22,8 @@ const ROW = { reward: 'Reward', immunity: 'Immunity', tribal: 'Went home', choic
  */
 export default function FinishStep({ step, tribes, busy, problem, onFinish, onCancel, top }) {
   const kind = kindOf(step.key);
-  const byTribe = (kind === 'reward' || kind === 'immunity') && tribes.length > 1;
+  const two = Boolean(step.two);
+  const byTribe = (kind === 'reward' || kind === 'immunity') && tribes.length > 1 && !two;
   const single = kind === 'choice' || kind === 'fire' || kind === 'final';
   const [phase, setPhase] = useState(step.known ? 'confirm' : 'form');
   const [asPlayer, setAsPlayer] = useState(!byTribe);
@@ -33,9 +34,11 @@ export default function FinishStep({ step, tribes, busy, problem, onFinish, onCa
   const first = (k) => everyone.find((p) => p.person_key === k)?.name.split(' ')[0];
   const tribeName = (k) => tribes.find((t) => t.key === k)?.name;
   const shown = [...wonTribes.map(tribeName), ...people.map(first)].filter(Boolean).join(' and ');
-  const complete = wonTribes.length + people.length > 0;
+  const complete = two ? people.length === 2 : wonTribes.length + people.length > 0;
 
-  const pickPerson = (k) => setPeople(single ? (people.includes(k) ? [] : [k]) : toggled(people, k));
+  // Two winners: a third pick takes the first one off.
+  const pickPerson = (k) => setPeople(single ? (people.includes(k) ? [] : [k])
+    : two ? (people.includes(k) ? people.filter((x) => x !== k) : [...people, k].slice(-2)) : toggled(people, k));
   const switchTo = (toPlayer) => { setAsPlayer(toPlayer); setWonTribes([]); setPeople([]); };
   const heading = `ask-finish-${step.key}`;
 
@@ -45,7 +48,7 @@ export default function FinishStep({ step, tribes, busy, problem, onFinish, onCa
         {top}
         {phase === 'form' ? (
           <section className="ask" aria-labelledby={heading}>
-            <h3 id={heading}>{ASK[kind]}</h3>
+            <h3 id={heading}>{ASK[kind]}{two && ' Pick two.'}</h3>
             {byTribe && !asPlayer ? (
               <div className="segmented" role="group" aria-label="Tribes">
                 {tribes.map((t) => (

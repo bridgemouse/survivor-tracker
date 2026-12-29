@@ -12,6 +12,21 @@ function Flame() {
 }
 
 function Call({ call }) {
+  if (call.picks) {
+    // Two winners: a vote is right when either pick won; each pick shows how it did.
+    return (
+      <td className={call.right ? 'right' : ''}>
+        {call.picks.map((pick, i) => (
+          <span key={pick.label} className={pick.right ? 'pick won' : 'pick'}>
+            {i > 0 && <span className="visually-hidden">and </span>}
+            {pick.right && <Flame />}
+            {pick.label}
+            {pick.right && <span className="visually-hidden"> (won)</span>}
+          </span>
+        ))}
+      </td>
+    );
+  }
   return (
     <td className={call.right ? 'right' : ''}>
       {call.right && <Flame />}

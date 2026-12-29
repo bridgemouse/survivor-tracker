@@ -702,7 +702,7 @@ def test_a_game_saved_with_a_second_vote_switch_keeps_it_as_a_step(tmp_path):
     db.init(conn)
     got = {r["episode"]: r["extra"] for r in conn.execute("SELECT episode, extra FROM game_episodes")}
     assert got == {2: "tribal2", 3: ""}
-    conn.execute("INSERT INTO votes VALUES (1, 1, 2, 'immunity2', 'a', NULL, 'now')")  # steps beyond the old four are allowed
+    conn.execute("INSERT INTO votes (viewer_id, season_number, episode, step, tribe_key, person_id, updated_at) VALUES (1, 1, 2, 'immunity2', 'a', NULL, 'now')")  # steps beyond the old four are allowed
     assert conn.execute("SELECT COUNT(*) FROM votes").fetchone()[0] == 2
     db.init(conn)
     assert conn.execute("SELECT COUNT(*) FROM votes").fetchone()[0] == 2
@@ -1013,3 +1013,111 @@ def test_a_fire_making_vote_without_a_pick_step_was_for_who_goes_home(season, pa
     pick(season, sam, "fire", "Eli Eps", episode=4)
     fin(season, "fire", 4, people=["Dee Delta"])  # Dee went home
     assert board(season, ann)["totals"] == {ann: 2, sam: 1}  # right only for naming the one who left
+
+
+def two_winners(conn, steps, episode=4):
+    game.set_curveballs(conn, H, 1, episode, two_winners=steps)
+
+
+def pick_two(conn, who, first, second, step="immunity", episode=4):
+    game.vote(conn, H, who, 1, episode, step, {"people": [key(conn, first), key(conn, second)]})
+
+
+@pytest.fixture
+def necklaces(season, pair):
+    """Episode 4 with no reward challenge, where two players win the Immunity Challenge."""
+    at(season, 4)
+    no_reward(season, 4)
+    game.set_curveballs(season, H, 1, 4, nobody_home=True)
+    two_winners(season, ["immunity"])
+    return pair
+
+
+def test_an_immunity_challenge_won_by_two_players_takes_two_picks_from_each_person(season, necklaces):
+    ann, sam = necklaces
+    data = board(season, ann)
+    assert step(data, "immunity")["two"] is True
+    refused("two_needed", lambda: pick(season, ann, "immunity", "Dee Delta", episode=4))
+    refused("not_offered", lambda: pick(season, ann, "immunity", "a", episode=4))
+    refused("not_offered", lambda: pick_two(season, ann, "Dee Delta", "Dee Delta"))
+    refused("not_offered", lambda: game.vote(season, H, ann, 1, 4, "immunity", {"people": ["nobody", key(season, "Eli Eps")]}))
+    pick_two(season, ann, "Dee Delta", "Eli Eps")
+    assert board(season, ann)["votes"]["immunity"] == {ann: {
+        "kind": "people", "key": key(season, "Dee Delta"), "keys": [key(season, "Dee Delta"), key(season, "Eli Eps")],
+        "label": "Dee Delta and Eli Eps"}}
+    assert board(season, sam)["votes"]["immunity"] == {}  # sealed until Sam locks too
+    pick_two(season, ann, "Ann Alpha", "Eli Eps")  # a vote can be changed until everyone has locked
+
+
+def test_a_vote_for_two_players_is_right_when_either_wins_and_each_pick_is_marked(season, necklaces):
+    ann, sam = necklaces
+    pick_two(season, ann, "Dee Delta", "Eli Eps")
+    pick_two(season, sam, "Ann Alpha", "Eli Eps")
+    fin(season, "immunity", 4, people=["Eli Eps", "Dee Delta"])
+    data = board(season, ann)
+    live = data["history"][0]
+    assert live["immunity"] == ["Dee Delta", "Eli Eps"]
+    assert live["votes"][ann]["immunity"] == {
+        "label": "Dee Delta and Eli Eps", "right": True,
+        "picks": [{"label": "Dee Delta", "right": True}, {"label": "Eli Eps", "right": True}]}
+    assert live["votes"][sam]["immunity"]["right"] is True
+    assert live["votes"][sam]["immunity"]["picks"] == [{"label": "Ann Alpha", "right": False}, {"label": "Eli Eps", "right": True}]
+    assert data["totals"] == {ann: 1, sam: 1} and data["kinds"][sam]["immunity"] == {"right": 1, "cast": 1}
+
+
+def test_a_vote_for_two_players_is_wrong_when_neither_wins(season, necklaces):
+    ann, sam = necklaces
+    pick_two(season, ann, "Dee Delta", "Eli Eps")
+    pick_two(season, sam, "Ann Alpha", "Eli Eps")
+    fin(season, "immunity", 4, people=["Dee Delta", "Ann Alpha"])
+    assert board(season, ann)["totals"] == {ann: 1, sam: 1}
+    pick_two_votes = board(season, ann)["history"][0]["votes"]
+    assert pick_two_votes[ann]["immunity"]["picks"] == [{"label": "Dee Delta", "right": True}, {"label": "Eli Eps", "right": False}]
+    spoiler.set_episode(season, H, 1, 5)
+    assert board(season, ann)["totals"] == {ann: 1, sam: 1}
+
+
+def test_two_winners_must_be_two_players_when_the_result_is_typed_in(season, necklaces):
+    ann, sam = necklaces
+    pick_two(season, ann, "Dee Delta", "Eli Eps")
+    pick_two(season, sam, "Ann Alpha", "Eli Eps")
+    refused("not_offered", lambda: fin(season, "immunity", 4, people=["Eli Eps"]))
+    refused("not_offered", lambda: fin(season, "immunity", 4, tribes=["a"]))
+    refused("not_offered", lambda: fin(season, "immunity", 4, people=["Eli Eps", "Dee Delta", "Ann Alpha"]))
+    fin(season, "immunity", 4, people=["Eli Eps", "Ann Alpha"])
+
+
+def test_the_two_winners_switch_is_for_immunity_steps_that_nobody_has_voted_in(season, necklaces):
+    ann, sam = necklaces
+    refused("no_such_step", lambda: two_winners(season, ["tribal"]))
+    refused("no_such_step", lambda: two_winners(season, ["immunity2"]))
+    pick_two(season, ann, "Dee Delta", "Eli Eps")
+    refused("has_votes", lambda: two_winners(season, []))
+    two_winners(season, ["immunity"])  # leaving it as it is changes nothing
+    assert step(board(season, ann), "immunity")["two"] is True
+
+
+def test_with_one_winner_a_vote_still_names_one_choice_and_two_picks_are_refused(season, pair):
+    ann, sam = pair
+    no_reward(season)
+    refused("not_offered", lambda: pick_two(season, ann, "Ann Alpha", "Dee Delta", episode=2))
+    two_winners(season, ["immunity"], episode=2)
+    two_winners(season, [], episode=2)
+    assert step(board(season, ann), "immunity")["two"] is False
+    refused("not_offered", lambda: pick_two(season, ann, "Ann Alpha", "Dee Delta", episode=2))
+    pick(season, ann, "immunity", "Dee Delta")
+
+
+def test_taking_back_an_added_immunity_challenge_takes_its_two_winners_switch_with_it(season, pair):
+    no_reward(season)
+    game.set_curveballs(season, H, 1, 2, add="immunity")
+    two_winners(season, ["immunity2"], episode=2)
+    assert step(board(season, pair[0]), "immunity2")["two"] is True
+    game.set_curveballs(season, H, 1, 2, remove_last=True)
+    game.set_curveballs(season, H, 1, 2, add="immunity")
+    assert step(board(season, pair[0]), "immunity2")["two"] is False
+
+
+def test_a_vote_for_two_is_not_offered_players_who_are_safe_or_gone(season, necklaces):
+    ann, sam = necklaces
+    refused("not_offered", lambda: pick_two(season, ann, "Ben Beta", "Eli Eps"))  # went home at episode 2

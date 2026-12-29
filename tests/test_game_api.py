@@ -199,3 +199,22 @@ def test_the_claude_tools_and_strangers_cannot_turn_spoilers_off(app):
     assert tools.get("/api/records").status_code == 200  # the safe view is fine
     res = tools.get("/api/records?spoilers=off")
     assert (res.status_code, res.json()["detail"]) == (403, "no_viewer")
+
+
+def test_two_players_winning_immunity_means_two_picks_over_http(app):
+    ann, sam = signed_in(app, "Ann"), signed_in(app, "Sam", join=1)
+    skip_reward(ann)
+    keys = people(ann)
+    pair = [keys["Ann Alpha"], keys["Dee Delta"]]
+    res = ann.put("/api/seasons/1/steps", json={"episode": 2, "two_winners": ["immunity"]})
+    assert res.status_code == 200 and [s["two"] for s in res.json()["steps"]] == [True, False]
+    res = vote(ann, choice={"person": pair[0]})
+    assert (res.status_code, res.json()["detail"]) == (422, "two_needed")
+    res = vote(ann, choice={"people": pair})
+    assert res.status_code == 200
+    assert res.json()["votes"]["immunity"]["1"] == {
+        "kind": "people", "key": pair[0], "keys": pair, "label": "Ann Alpha and Dee Delta"}
+    assert vote(sam, choice={"people": pair + [keys["Eli Eps"]]}).status_code == 422  # more than two
+    res = ann.put("/api/seasons/1/steps", json={"episode": 2, "two_winners": []})
+    assert (res.status_code, res.json()["detail"]) == (409, "has_votes")
+    assert sam.get("/api/seasons/1/game").json()["votes"]["immunity"] == {}

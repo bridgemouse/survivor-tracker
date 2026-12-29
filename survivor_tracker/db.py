@@ -280,6 +280,8 @@ NEW_COLUMNS = (
     ("episode_data_status", "tallied", "INTEGER NOT NULL DEFAULT 0"),
     ("episode_data_status", "complete", "INTEGER"),
     ("episode_reached", "undone", "INTEGER NOT NULL DEFAULT 0"),
+    ("votes", "second_id", "INTEGER REFERENCES appearances(id) ON DELETE CASCADE"),  # the second pick of two winners
+    ("game_episodes", "two_winners", "TEXT NOT NULL DEFAULT ''"),  # the steps won by two players
 )
 
 

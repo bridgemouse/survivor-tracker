@@ -23,6 +23,8 @@ const REFUSALS = {
   not_offered: 'That choice isn’t available any more. Pick again.',
   not_reached: 'That episode hasn’t been reached yet.',
   nothing_to_undo: 'There is nothing to undo.',
+  two_needed: 'Pick two players for this step.',
+  has_votes: 'Someone has already voted in this step, so it can’t change.',
   no_episode_data: 'The season’s episode data isn’t ready.',
 };
 
@@ -238,6 +240,12 @@ export default function PicksPanel({ season, episode, finish, onMoved }) {
     () => putSteps(season, { episode: game.episode, [key]: value }),
     (next) => setGame(next),
   );
+  // Two players won this immunity: each person picks two. It is kept for the step, so it holds for the others too.
+  const setTwo = (key, on) => {
+    if (on) setByPlayer((was) => (was.includes(key) ? was : [...was, key]));
+    const others = steps.filter((s) => s.two && s.key !== key).map((s) => s.key);
+    return send(() => putSteps(season, { episode: game.episode, two_winners: on ? [...others, key] : others }), (next) => setGame(next));
+  };
   const sheetNode = sheet && (
     <CurveballSheet
       flags={game.flags} busy={busy}
@@ -273,6 +281,7 @@ export default function PicksPanel({ season, episode, finish, onMoved }) {
             key={`${current.key}-${changing}`} step={current} fireWins={steps.some((s) => s.key === 'choice')} tribes={offered(current)} initial={initial} busy={busy} problem={problem}
             byPlayer={byPlayer.includes(current.key)}
             onSwitch={(to) => setByPlayer(to ? [...byPlayer, current.key] : byPlayer.filter((k) => k !== current.key))}
+            onTwo={(on) => setTwo(current.key, on)}
             top={top} finish={finish} onCurveball={() => setSheet(true)}
             onNoReward={() => toggle('no_reward', true)}
             onAddReward={game.flags.no_reward ? () => toggle('no_reward', false) : undefined}
