@@ -1121,3 +1121,34 @@ def test_taking_back_an_added_immunity_challenge_takes_its_two_winners_switch_wi
 def test_a_vote_for_two_is_not_offered_players_who_are_safe_or_gone(season, necklaces):
     ann, sam = necklaces
     refused("not_offered", lambda: pick_two(season, ann, "Ben Beta", "Eli Eps"))  # went home at episode 2
+
+
+def test_a_step_the_data_covers_shows_its_result_and_who_got_points_before_it_is_finished(season, pair):
+    ann, sam = pair
+    pick(season, ann, "reward", "b")
+    assert step(board(season, ann), "reward")["preview"] is None  # nobody is told while a vote is still to come
+    pick(season, sam, "reward", "a")
+    got = step(board(season, ann), "reward")["preview"]
+    assert got == {"result": ["Moku"], "calls": {ann: {"label": "Moku", "right": True},
+                                                 sam: {"label": "Tala", "right": False}}}
+    assert board(season, ann)["totals"] == {ann: 0, sam: 0}  # scored only when it is finished
+    fin(season, "reward")
+    assert step(board(season, ann), "reward")["preview"] is None  # finished: it is in the score now
+    assert board(season, ann)["totals"] == {ann: 1, sam: 0}
+
+
+def test_a_step_the_data_does_not_cover_has_no_preview(season, necklaces):
+    ann, sam = necklaces
+    pick_two(season, ann, "Dee Delta", "Eli Eps")
+    pick_two(season, sam, "Ann Alpha", "Eli Eps")
+    data = board(season, ann)
+    assert step(data, "immunity")["known"] is False and step(data, "immunity")["preview"] is None
+
+
+def test_a_preview_of_two_winners_marks_each_pick(season, pair):
+    ann, sam = pair
+    no_reward(season)
+    pick(season, ann, "immunity", "a")
+    pick(season, sam, "immunity", "b")
+    got = step(board(season, ann), "immunity")["preview"]
+    assert got["result"] == ["Tala"] and got["calls"][ann]["right"] is True and got["calls"][sam]["right"] is False

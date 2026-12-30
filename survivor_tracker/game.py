@@ -427,6 +427,19 @@ def board(conn, household, viewer_id, number):
         return bool(mine_ids) and set(now.get(step, {})) >= mine_ids
 
     keys = {pid: p["person_key"] for pid, p in names.people.items()}
+
+    def preview(step):
+        """How a step ended and who was right, for a step the data covers that everyone has locked but not finished:
+        finishing it is how the household says it has watched it, so this is shown on the way to finishing."""
+        if step in done or not read(step) or step not in known or not all(s in done for s in steps[:steps.index(step)]):
+            return None
+        got = spoiler.official_step_outcomes(conn, household, number, episode, steps, [step]).get(step)
+        if got is None:
+            return None
+        outcome = _aggregate({**step_out, step: got})
+        calls = {who: _call(names, step, row, outcome, got, "choice" in steps) for who, row in now.get(step, {}).items()}
+        return {"result": names.labels(got["tribes"], got["people"]), "calls": calls}
+
     shown = []
     for step in steps:
         opened = step in state["opened"]
@@ -437,6 +450,7 @@ def board(conn, household, viewer_id, number):
             "locked": sorted(now.get(step, {})), "read": read(step) or finished,
             "done": ended,
             "two": step in state["two"],
+            "preview": preview(step) if playing else None,
             # the data has this step's result, so finishing it asks for nothing
             # (told only once everyone has voted: the step has then been watched)
             "known": read(step) and step in known and step not in done,

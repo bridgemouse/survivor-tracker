@@ -6,6 +6,7 @@ import CurveballSheet from './CurveballSheet';
 import ResultForm from './ResultForm';
 import Scoreboard from './Scoreboard';
 import FinishStep from './FinishStep';
+import Page from './Page';
 import StepForm from './StepForm';
 
 const POLL_MS = 5000;
@@ -98,31 +99,23 @@ export default function PicksPanel({ season, episode, finish, onMoved }) {
 
   if (failed && !game) {
     return (
-      <>
-        <div className="panel-body who-scroll show-body">
-          <p className="error">Could not load the picks. <button className="chip" onClick={load}>Try again</button></p>
-        </div>
-        <div className="panel-foot who-foot">{finish}</div>
-      </>
+      <Page end={finish}>
+        <p className="error">Could not load the picks. <button className="chip" onClick={load}>Try again</button></p>
+      </Page>
     );
   }
   if (!game) return <div className="panel-body who-scroll show-body"><p className="muted">Loading…</p></div>;
 
   if (game.data !== 'ready') {
     return (
-      <>
-        <div className="panel-body who-scroll show-body"><p className="muted">Voting needs the season’s episode data. Open settings and press Refresh data.</p></div>
-        <div className="panel-foot who-foot">{finish}</div>
-      </>
+      <Page end={finish}><p className="muted">Voting needs the season’s episode data. Open settings and press Refresh data.</p></Page>
     );
   }
 
   // A watched season: what was played and the score, with nothing left to vote on.
   if (game.review) {
     return (
-      <div className="panel-body who-scroll show-body">
-        <Scoreboard game={game} onTap={() => {}} />
-      </div>
+      <Page><Scoreboard game={game} onTap={() => {}} /></Page>
     );
   }
 
@@ -160,13 +153,10 @@ export default function PicksPanel({ season, episode, finish, onMoved }) {
 
   if (view === 'score') {
     return (
-      <>
-        <div className="panel-body who-scroll show-body">
-          {switcher}
-          <Scoreboard game={game} onTap={(entry) => { setTyping(entry.episode); setView('episode'); }} />
-        </div>
-        <div className="panel-foot who-foot">{finish}</div>
-      </>
+      <Page end={finish}>
+        {switcher}
+        <Scoreboard game={game} onTap={(entry) => { setTyping(entry.episode); setView('episode'); }} />
+      </Page>
     );
   }
 
@@ -263,6 +253,8 @@ export default function PicksPanel({ season, episode, finish, onMoved }) {
         <>
           <FinishStep
             key={`${current.key}-${current.known}`} step={current} tribes={offered(current)} busy={busy} problem={problem} top={top}
+            follow={finishedSteps.length > 0} members={members} me={me}
+            preview={current.preview} summary={current.preview ? recapLine({ ...current, result: current.preview.result }) : ''}
             onCancel={() => { setFinishing(null); setProblem(null); }}
             onFinish={(result) => send(
               () => putFinishStep(season, { episode: game.episode, step: current.key, ...result }),
@@ -278,7 +270,7 @@ export default function PicksPanel({ season, episode, finish, onMoved }) {
       return (
         <>
           <StepForm
-            key={`${current.key}-${changing}`} step={current} fireWins={steps.some((s) => s.key === 'choice')} tribes={offered(current)} initial={initial} busy={busy} problem={problem}
+            key={`${current.key}-${changing}`} follow={finishedSteps.length > 0} step={current} fireWins={steps.some((s) => s.key === 'choice')} tribes={offered(current)} initial={initial} busy={busy} problem={problem}
             byPlayer={byPlayer.includes(current.key)}
             onSwitch={(to) => setByPlayer(to ? [...byPlayer, current.key] : byPlayer.filter((k) => k !== current.key))}
             onTwo={(on) => setTwo(current.key, on)}
@@ -299,7 +291,13 @@ export default function PicksPanel({ season, episode, finish, onMoved }) {
       const others = members.filter((m) => m.id !== me);
       return (
         <>
-          <div className="panel-body who-scroll show-body">
+          <Page end={(
+            <div className="under-row">
+              <button className="vote-alt" onClick={() => change(current)}>Change my vote</button>
+              <button className="vote-alt" onClick={() => setSheet(true)}>Change the steps</button>
+              <div className="finish-alt">{finish}</div>
+            </div>
+          )}>
             {top}
             <p className="visually-hidden" role="status">Your vote is locked in.</p>
             <section className="vote-row">
@@ -313,14 +311,7 @@ export default function PicksPanel({ season, episode, finish, onMoved }) {
               </section>
             ))}
             {problem && <p className="vote-problem" role="alert">{problem}</p>}
-          </div>
-          <div className="panel-foot who-foot">
-            <div className="under-row">
-              <button className="vote-alt" onClick={() => change(current)}>Change my vote</button>
-              <button className="vote-alt" onClick={() => setSheet(true)}>Change the steps</button>
-              <div className="finish-alt">{finish}</div>
-            </div>
-          </div>
+          </Page>
           {sheetNode}
         </>
       );
@@ -329,7 +320,15 @@ export default function PicksPanel({ season, episode, finish, onMoved }) {
       // Everyone has locked: the votes are read out, and the step is finished when it has been seen.
       return (
         <>
-          <div className="panel-body who-scroll show-body">
+          <Page end={(
+            <>
+              <button className="finish" disabled={busy} onClick={() => setFinishing(current.key)}>Finish {current.label}</button>
+              <div className="under-row">
+                <button className="vote-alt" onClick={() => setSheet(true)}>Change the steps</button>
+                <div className="finish-alt">{finish}</div>
+              </div>
+            </>
+          )}>
             {top}
             <section className="done-step">
               <h3>{current.label}</h3>
@@ -340,44 +339,35 @@ export default function PicksPanel({ season, episode, finish, onMoved }) {
             </section>
             <p className="vote-lead">Finish this step when you have seen how it ended.</p>
             {problem && <p className="vote-problem" role="alert">{problem}</p>}
-          </div>
-          <div className="panel-foot who-foot">
-            <button className="finish" disabled={busy} onClick={() => setFinishing(current.key)}>Finish {current.label}</button>
-            <div className="under-row">
-              <button className="vote-alt" onClick={() => setSheet(true)}>Change the steps</button>
-              <div className="finish-alt">{finish}</div>
-            </div>
-          </div>
+          </Page>
           {sheetNode}
         </>
       );
     }
     return (
       <>
-        <div className="panel-body who-scroll show-body">
+        <Page end={(
+          <>
+            {finish}
+            <div className="under-row"><button className="vote-alt" onClick={() => setSheet(true)}>Change the steps</button></div>
+          </>
+        )}>
           {top}
           <p className="vote-lead">Every step is finished. Finish the episode when it is over.</p>
           {problem && <p className="vote-problem" role="alert">{problem}</p>}
-        </div>
-        <div className="panel-foot who-foot">
-          {finish}
-          <div className="under-row"><button className="vote-alt" onClick={() => setSheet(true)}>Change the steps</button></div>
-        </div>
+        </Page>
         {sheetNode}
       </>
     );
   }
 
   return (
-    <>
-      <div className="panel-body who-scroll show-body">
-        {switcher}
-        {undo}
-        {recap}
-        {finishedSteps.length === 0 && <p className="muted">Voting is closed for this episode.</p>}
-        {sofar}
-      </div>
-      <div className="panel-foot who-foot">{finish}</div>
-    </>
+    <Page end={finish}>
+      {switcher}
+      {undo}
+      {recap}
+      {finishedSteps.length === 0 && <p className="muted">Voting is closed for this episode.</p>}
+      {sofar}
+    </Page>
   );
 }

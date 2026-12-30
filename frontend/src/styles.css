@@ -352,6 +352,11 @@ select { width:100%; background:var(--lagoon); border:1px solid var(--reef-line)
 .show-body { flex:1; min-height:0; }
 .show .who-foot { gap:2px; padding-top:8px; padding-bottom:6px; }
 .show .who-foot .ballot { margin-bottom:4px; }
+/* The Picks page is one scroll: the parchment ballot and its links are its last lines, not a dock over the tab bar. */
+.page-end { display:flex; flex-direction:column; gap:8px; margin-top:22px; padding-bottom:10px; scroll-margin-bottom:12px; }
+.page-end > p { margin:0; }
+.page-end .under-row { margin-top:2px; }
+.ask { scroll-margin-top:8px; }
 .show-tabs { display:flex; gap:4px; padding:4px 8px calc(8px + env(safe-area-inset-bottom)); border-top:1px solid var(--reef-line); }
 .show-tab { display:flex; flex:1; min-height:52px; flex-direction:column; align-items:center; justify-content:center; gap:2px; background:none; border:0; border-radius:12px; color:var(--mist); font:700 .75rem/1.2 var(--body); touch-action:manipulation; }
 /* Underlined as well as coloured, so the selected tab is not marked by colour alone. */
@@ -468,6 +473,13 @@ select { width:100%; background:var(--lagoon); border:1px solid var(--reef-line)
 .step-read { display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:8px 0; border-bottom:1px solid var(--reef-line); }
 .step-read span { color:var(--mist); }
 .step-read b { font:400 1.5rem/1.3 var(--marker); color:var(--foam); overflow-wrap:anywhere; text-align:right; }
+.how-ended { margin:0 0 6px; font:700 1.5rem/1.25 var(--display); color:var(--foam); }
+.step-points { list-style:none; margin:0 0 6px; padding:0; }
+.step-points li { display:grid; grid-template-columns:4.5rem 1fr auto; align-items:baseline; gap:4px 12px; padding:9px 0; border-bottom:1px solid var(--reef-line); }
+.step-points span { color:var(--mist); }
+.step-points b { font:400 1.45rem/1.3 var(--marker); color:var(--foam); overflow-wrap:anywhere; }
+.step-points em { font:700 .95rem/1 var(--body); font-style:normal; color:var(--mist); }
+.step-points .right b, .step-points .right em { color:var(--idol); }
 .under-row { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 16px; }
 .under-row .vote-alt { text-align:center; }
 .curve-scrim { position:fixed; inset:0; z-index:50; background:rgba(4,20,24,.66); }

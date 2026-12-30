@@ -682,3 +682,116 @@ test('a vote for two players shows each pick, and which of them won', async () =
   expect(within(sam).getAllByText('(won)')).toHaveLength(1);
   expect(within(within(section).getByRole('row', { name: /You/ })).getAllByText('(won)')).toHaveLength(2);
 });
+
+// One page that scrolls: the ballot, the buttons and the links come last on it, with no dock of their own.
+describe('the picks page', () => {
+  const scrolled = (where) => Element.prototype.scrollIntoView.mock.calls
+    .map((call, i) => ({ options: call[0], node: Element.prototype.scrollIntoView.mock.contexts[i] }))
+    .filter(({ node }) => (where ? node.matches(where) : true));
+  beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); });
+
+  test('the ballot comes after the faces, with the steps and finishing links under it', async () => {
+    show();
+    const lock = await screen.findByRole('button', { name: 'Lock in my vote' });
+    const page = lock.closest('.show-body');
+    expect(page).not.toBeNull();
+    const ask = within(page).getByRole('region', { name: 'Who wins immunity?' });
+    expect(ask.compareDocumentPosition(lock) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(ask).not.toContainElement(lock);
+    const end = lock.closest('.page-end');
+    expect(within(end).getByRole('group', { name: 'Your vote' })).toBeInTheDocument();
+    expect(within(end).getByRole('button', { name: 'Change the steps' })).toBeInTheDocument();
+    expect(within(end).getByRole('button', { name: 'Finished episode 8' })).toBeInTheDocument();
+  });
+
+  test.each([
+    ['choosing', () => game()],
+    ['waiting for the other person', waiting],
+    ['reading the votes out', read],
+    ['the next step', council],
+    ['every step finished', () => game({ steps: [step('immunity', IMMUNITY, { opened: true, locked: [1, 2], read: true, done: true, result: ['Tala'] })] })],
+    ['voting closed', () => game({ open: false })],
+  ])('%s has no fixed dock under the page', async (_, state) => {
+    api.getGame.mockResolvedValue(state());
+    show();
+    await screen.findByRole('button', { name: 'Score' });
+    expect(document.querySelector('.panel-foot')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Finished episode 8' }).closest('.show-body')).not.toBeNull();
+  });
+
+  test('the score view and the finish-a-step view have no dock either', async () => {
+    api.getGame.mockResolvedValue(read());
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Finish Immunity Challenge' }));
+    await screen.findByRole('button', { name: 'Continue' });
+    expect(document.querySelector('.panel-foot')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Go back' }).closest('.page-end')).not.toBeNull();
+    await press('Go back');
+    await press('Score');
+    expect(document.querySelector('.panel-foot')).toBeNull();
+  });
+
+  test('the first step stays at the top, since nothing is above it', async () => {
+    show();
+    await screen.findByRole('button', { name: 'Lock in my vote' });
+    expect(scrolled('.ask')).toHaveLength(0);
+  });
+
+  test('a step that follows finished ones brings its question to the top of the page', async () => {
+    api.getGame.mockResolvedValue(council());
+    show();
+    await screen.findByRole('region', { name: 'Who goes home?' });
+    const calls = scrolled('.ask');
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.at(-1).options).toMatchObject({ block: 'start' });
+    expect(calls.at(-1).node).toBe(screen.getByRole('region', { name: 'Who goes home?' }));
+  });
+
+  test('choosing someone brings the ballot into view, so the lock is never off the bottom', async () => {
+    show();
+    await screen.findByRole('button', { name: 'Lock in my vote' });
+    expect(scrolled('.page-end')).toHaveLength(0);
+    await press('Moku');
+    const calls = scrolled('.page-end');
+    expect(calls).toHaveLength(1);
+    expect(calls[0].options).toMatchObject({ block: 'nearest' });
+  });
+});
+
+describe('finishing a step the data already covers', () => {
+  const ready = (preview) => read({
+    steps: [step('immunity', IMMUNITY, { opened: true, locked: [1, 2], read: true, known: true, preview }), step('tribal', COUNCIL)],
+  });
+  const PREVIEW = { result: ['Tala'], calls: { 1: { label: 'Moku', right: false }, 2: { label: 'Tala', right: true } } };
+
+  test('shows how it ended and who got a point', async () => {
+    api.getGame.mockResolvedValue(ready(PREVIEW));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Finish Immunity Challenge' }));
+    expect(await screen.findByText('Tala won immunity.')).toBeInTheDocument();
+    const rows = within(screen.getByRole('list', { name: 'Points for this step' })).getAllByRole('listitem');
+    expect(rows.map((row) => row.textContent)).toEqual(['YouMokuNo point', 'SamTala1 point']);
+    await press('Yes, finish Immunity Challenge');
+    expect(api.putFinishStep).toHaveBeenCalledWith(4, { episode: 8, step: 'immunity' });
+  });
+
+  test('says which of two picks won', async () => {
+    api.getGame.mockResolvedValue(ready({
+      result: ['Ann Alpha', 'Cy Gamma'],
+      calls: { 1: { label: 'Ann Alpha and Ben Beta', right: true, picks: [{ label: 'Ann Alpha', right: true }, { label: 'Ben Beta', right: false }] },
+               2: { label: 'Dee Delta and Ben Beta', right: false, picks: [{ label: 'Dee Delta', right: false }, { label: 'Ben Beta', right: false }] } },
+    }));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Finish Immunity Challenge' }));
+    expect(await screen.findByText('Ann Alpha and Cy Gamma won immunity.')).toBeInTheDocument();
+    const rows = within(screen.getByRole('list', { name: 'Points for this step' })).getAllByRole('listitem');
+    expect(rows.map((row) => row.textContent)).toEqual(['YouAnn Alpha and Ben Beta1 point', 'SamDee Delta and Ben BetaNo point']);
+  });
+
+  test('a step with no result in the data still asks for it and then confirms what was typed', async () => {
+    api.getGame.mockResolvedValue(read());
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Finish Immunity Challenge' }));
+    expect(screen.queryByRole('list', { name: 'Points for this step' })).not.toBeInTheDocument();
+  });
+});

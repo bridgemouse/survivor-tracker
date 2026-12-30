@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import Ballot from './Ballot';
+import Page from './Page';
 import Faces from './Faces';
 
 const toggled = (list, item) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
@@ -78,9 +79,18 @@ export default function ResultForm({ tribes, episode, busy, problem, action, wit
     ...(withWinner && winner ? { winner } : {}),
   });
 
-  return (
+  const ending = (
     <>
-      <div className="panel-body who-scroll show-body">
+      <Ballot label="What happened" rows={rows}>
+        {problem && <p className="vote-problem" role="alert">{problem}</p>}
+        <button className="bold" disabled={!complete || busy} onClick={submit}>{action ?? `Save and finish episode ${episode}`}</button>
+      </Ballot>
+      {onCancel && <div className="under-row"><button className="vote-alt" onClick={onCancel}>Cancel</button></div>}
+    </>
+  );
+
+  return (
+    <Page end={ending}>
         <p className="vote-lead">Results aren’t out yet. Tap what you saw, and the official results replace it when they arrive.</p>
         {reward ? (
           <>
@@ -111,14 +121,6 @@ export default function ResultForm({ tribes, episode, busy, problem, action, wit
             </div>
           </section>
         )}
-      </div>
-      <div className="panel-foot who-foot">
-        <Ballot label="What happened" rows={rows}>
-          {problem && <p className="vote-problem" role="alert">{problem}</p>}
-          <button className="bold" disabled={!complete || busy} onClick={submit}>{action ?? `Save and finish episode ${episode}`}</button>
-        </Ballot>
-        {onCancel && <button className="vote-alt" onClick={onCancel}>Cancel</button>}
-      </div>
-    </>
+    </Page>
   );
 }

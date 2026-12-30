@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Ballot from './Ballot';
 import Faces from './Faces';
+import Page from './Page';
 
 const QUESTION = {
   reward: 'Who wins the reward?',
@@ -22,7 +23,7 @@ const withPick = (list, key) => (list.includes(key) ? list.filter((k) => k !== k
  * instead; the Tribal Councils, the fire-making and the final each name a single player. It fills the show
  * screen's body and its parchment dock.
  */
-export default function StepForm({ fireWins = false, step, tribes, initial, busy, problem, byPlayer, onSwitch, onTwo, onLock, onCurveball, onNoReward, onAddReward, onCancel, aside, top, finish }) {
+export default function StepForm({ fireWins = false, step, tribes, initial, busy, problem, byPlayer, onSwitch, onTwo, onLock, onCurveball, onNoReward, onAddReward, onCancel, aside, top, finish, follow = false }) {
   const [tribe, setTribe] = useState(initial?.kind === 'tribe' ? initial.key : null);
   const [person, setPerson] = useState(initial?.kind === 'person' ? initial.key : null);
   const [pair, setPair] = useState(initial?.kind === 'people' ? initial.keys : []);
@@ -45,12 +46,37 @@ export default function StepForm({ fireWins = false, step, tribes, initial, busy
   const lock = () => onLock(asTribe ? { tribe } : two ? { people: pair } : { person });
   const chosen = asTribe ? tribe != null : two ? pair.length === 2 : person != null;
   const headingId = `ask-${step.key}`;
+  const ask = useRef(null);
+  const end = useRef(null);
+
+  // A step that follows finished ones starts at its question, with what has happened above it.
+  useEffect(() => { if (follow) ask.current?.scrollIntoView?.({ block: 'start' }); }, [follow]);
+  // Choosing someone brings the ballot up, so the lock is never off the bottom of the screen.
+  const was = useRef(value);
+  useEffect(() => {
+    if (value && value !== was.current) end.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    was.current = value;
+  }, [value]);
+
+  const ending = (
+    <>
+      <Ballot label="Your vote" rows={[[step.label, value]]}>
+        {problem && <p className="vote-problem" role="alert">{problem}</p>}
+        <button className="bold" disabled={!chosen || busy} onClick={lock}>Lock in my vote</button>
+      </Ballot>
+      <div className="under-row">
+        <button className="vote-alt" onClick={onCurveball}>Change the steps</button>
+        {aside}
+        {onCancel && <button className="vote-alt" onClick={onCancel}>Cancel</button>}
+        {finish && <div className="finish-alt">{finish}</div>}
+      </div>
+    </>
+  );
 
   return (
-    <>
-      <div className="panel-body who-scroll show-body">
+    <Page ref={end} end={ending}>
         {top}
-        <section className="ask" aria-labelledby={headingId}>
+        <section className="ask" aria-labelledby={headingId} ref={ask}>
           <h3 id={headingId}>{kind === 'fire' && !fireWins ? 'Who goes home?' : QUESTION[kind]}{two && ' Pick two.'}</h3>
           {asTribe ? (
             <div className="segmented" role="group" aria-label="Tribes">
@@ -83,19 +109,6 @@ export default function StepForm({ fireWins = false, step, tribes, initial, busy
           )}
           </div>
         </section>
-      </div>
-      <div className="panel-foot who-foot">
-        <Ballot label="Your vote" rows={[[step.label, value]]}>
-          {problem && <p className="vote-problem" role="alert">{problem}</p>}
-          <button className="bold" disabled={!chosen || busy} onClick={lock}>Lock in my vote</button>
-        </Ballot>
-        <div className="under-row">
-          <button className="vote-alt" onClick={onCurveball}>Change the steps</button>
-          {aside}
-          {onCancel && <button className="vote-alt" onClick={onCancel}>Cancel</button>}
-          {finish && <div className="finish-alt">{finish}</div>}
-        </div>
-      </div>
-    </>
+    </Page>
   );
 }

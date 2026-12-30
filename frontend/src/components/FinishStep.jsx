@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Ballot from './Ballot';
 import Faces from './Faces';
+import Page from './Page';
 
 const toggled = (list, item) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 const kindOf = (key) => key.replace(/\d+$/, '');
@@ -20,7 +21,7 @@ const ROW = { reward: 'Reward', immunity: 'Immunity', tribal: 'Went home', choic
  * Finishing one step. When the data already has its result, there is only the question of being sure. When it does
  * not, the result is asked for here, then confirmed. Nothing is saved until the person says yes.
  */
-export default function FinishStep({ step, tribes, busy, problem, onFinish, onCancel, top }) {
+export default function FinishStep({ step, tribes, busy, problem, onFinish, onCancel, top, follow = false, preview = null, summary = '', members = [], me = null }) {
   const kind = kindOf(step.key);
   const two = Boolean(step.two);
   const byTribe = (kind === 'reward' || kind === 'immunity') && tribes.length > 1 && !two;
@@ -41,13 +42,42 @@ export default function FinishStep({ step, tribes, busy, problem, onFinish, onCa
     : two ? (people.includes(k) ? people.filter((x) => x !== k) : [...people, k].slice(-2)) : toggled(people, k));
   const switchTo = (toPlayer) => { setAsPlayer(toPlayer); setWonTribes([]); setPeople([]); };
   const heading = `ask-finish-${step.key}`;
+  const ask = useRef(null);
+  const end = useRef(null);
+  useEffect(() => { if (follow) ask.current?.scrollIntoView?.({ block: 'start' }); }, [follow, phase]);
+  // Choosing the winners brings the button up, so it is never off the bottom of the screen.
+  const was = useRef(shown);
+  useEffect(() => {
+    if (shown && shown !== was.current) end.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    was.current = shown;
+  }, [shown]);
+
+  const ending = (
+    <>
+      {phase === 'form' ? (
+        <Ballot label="What happened" rows={[[ROW[kind], shown || undefined]]}>
+          {problem && <p className="vote-problem" role="alert">{problem}</p>}
+          <button className="bold" disabled={!complete} onClick={() => setPhase('confirm')}>Continue</button>
+        </Ballot>
+      ) : (
+        <>
+          {problem && <p className="vote-problem" role="alert">{problem}</p>}
+          <button className="finish" disabled={busy}
+            onClick={() => onFinish(step.known ? {} : { tribes: wonTribes, people })}>Yes, finish {step.label}</button>
+        </>
+      )}
+      <div className="under-row">
+        {phase === 'confirm' && !step.known && <button className="vote-alt" onClick={() => setPhase('form')}>Change the result</button>}
+        <button className="vote-alt" onClick={onCancel}>Go back</button>
+      </div>
+    </>
+  );
 
   return (
-    <>
-      <div className="panel-body who-scroll show-body">
+    <Page ref={end} end={ending}>
         {top}
         {phase === 'form' ? (
-          <section className="ask" aria-labelledby={heading}>
+          <section className="ask" aria-labelledby={heading} ref={ask}>
             <h3 id={heading}>{ASK[kind]}{two && ' Pick two.'}</h3>
             {byTribe && !asPlayer ? (
               <div className="segmented" role="group" aria-label="Tribes">
@@ -68,34 +98,33 @@ export default function FinishStep({ step, tribes, busy, problem, onFinish, onCa
             )}
           </section>
         ) : (
-          <section className="ask" aria-labelledby={heading}>
+          <section className="ask" aria-labelledby={heading} ref={ask}>
             <h3 id={heading}>Finish {step.label}?</h3>
-            <p className="vote-lead">
-              {step.known
-                ? 'The result comes from the data, and your votes for this step are scored.'
-                : `${ROW[kind]}: ${shown}. Your votes for this step are scored against it.`}
-            </p>
+            {preview ? (
+              <>
+                <p className="how-ended">{summary}</p>
+                <ul className="step-points" aria-label="Points for this step">
+                  {members.map((m) => {
+                    const call = preview.calls[m.id];
+                    return (
+                      <li key={m.id} className={call?.right ? 'right' : ''}>
+                        <span>{m.id === me ? 'You' : m.name}</span>
+                        <b>{call ? call.label : 'No vote'}</b>
+                        <em>{call?.right ? '1 point' : 'No point'}</em>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            ) : (
+              <p className="vote-lead">
+                {step.known
+                  ? 'The result comes from the data, and your votes for this step are scored.'
+                  : `${ROW[kind]}: ${shown}. Your votes for this step are scored against it.`}
+              </p>
+            )}
           </section>
         )}
-      </div>
-      <div className="panel-foot who-foot">
-        {phase === 'form' ? (
-          <Ballot label="What happened" rows={[[ROW[kind], shown || undefined]]}>
-            {problem && <p className="vote-problem" role="alert">{problem}</p>}
-            <button className="bold" disabled={!complete} onClick={() => setPhase('confirm')}>Continue</button>
-          </Ballot>
-        ) : (
-          <>
-            {problem && <p className="vote-problem" role="alert">{problem}</p>}
-            <button className="finish" disabled={busy}
-              onClick={() => onFinish(step.known ? {} : { tribes: wonTribes, people })}>Yes, finish {step.label}</button>
-          </>
-        )}
-        <div className="under-row">
-          {phase === 'confirm' && !step.known && <button className="vote-alt" onClick={() => setPhase('form')}>Change the result</button>}
-          <button className="vote-alt" onClick={onCancel}>Go back</button>
-        </div>
-      </div>
-    </>
+    </Page>
   );
 }
