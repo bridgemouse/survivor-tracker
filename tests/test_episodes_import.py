@@ -614,3 +614,39 @@ def test_advantages_are_stored_with_what_happened_to_each(seeded):
 
 def test_the_advantage_files_are_downloaded_with_the_others():
     assert {"advantage_details", "advantage_movement"} <= set(episodes.FILES)
+
+
+def test_an_episode_the_file_has_no_who_remains_rows_for_does_not_empty_the_game(seeded):
+    conn, ids = seeded
+    # The file has no rows at all for episode 3; everyone who is in at 2 and at 4 was in at 3 as well.
+    castaways = [cast("C1", "Ann", "Ann Alpha", 30),
+                 {**cast("C2", "Ben", "Benjamin Beta", 31), "result": "3rd voted out", "episode": 3},
+                 cast("C3", "Cy", "Cy Gamma", 32), cast("C4", "Dee", "Dee Delta", 33)]
+    boots = ([boot(c, e, "In the game") for c in ("C1", "C3", "C4") for e in (1, 2, 4)]
+             + [boot("C2", e, "In the game") for e in (1, 2)])
+    episodes.import_season(conn, 1, {**DATA, "castaways": castaways, "boot_mapping": boots, "tribe_mapping": []})
+    for name in ("Ann Alpha", "Cy Gamma", "Dee Delta"):
+        assert events(conn, "roster_events", ids[name]) == []  # no exit and no return
+    assert events(conn, "roster_events", ids["Ben Beta"]) == [(3, "out")]  # left in the episode with no rows
+
+
+def test_someone_gone_after_an_episode_with_no_rows_and_no_exit_episode_is_out_before_it(seeded):
+    conn, ids = seeded
+    boots = ([boot(c, e, "In the game") for c in ("C1", "C3", "C4") for e in (1, 2, 4)]
+             + [boot("C2", e, "In the game") for e in (1, 2)])
+    castaways = [cast("C1", "Ann", "Ann Alpha", 30), cast("C2", "Ben", "Benjamin Beta", 31),
+                 cast("C3", "Cy", "Cy Gamma", 32), cast("C4", "Dee", "Dee Delta", 33)]
+    episodes.import_season(conn, 1, {**DATA, "castaways": castaways, "boot_mapping": boots, "tribe_mapping": []})
+    assert events(conn, "roster_events", ids["Ben Beta"]) == [(2, "out")]
+    assert events(conn, "roster_events", ids["Ann Alpha"]) == []
+
+
+def test_a_return_across_an_episode_with_no_rows_is_still_a_return(seeded):
+    conn, ids = seeded
+    # Cy is out at episode 2, and back at 4; episode 3 has no rows: Cy was out for 3 too, as the file's last row said
+    castaways = [cast("C1", "Ann", "Ann Alpha", 30), cast("C2", "Ben", "Benjamin Beta", 31),
+                 cast("C3", "Cy", "Cy Gamma", 32), cast("C4", "Dee", "Dee Delta", 33)]
+    boots = ([boot(c, e, "In the game") for c in ("C1", "C2", "C4") for e in (1, 2, 4)]
+             + [boot("C3", 1, "In the game"), boot("C3", 4, "Returned")])
+    episodes.import_season(conn, 1, {**DATA, "castaways": castaways, "boot_mapping": boots, "tribe_mapping": []})
+    assert events(conn, "roster_events", ids["Cy Gamma"]) == [(1, "out"), (4, "back")]

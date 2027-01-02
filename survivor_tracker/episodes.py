@@ -132,6 +132,28 @@ def roster_events(in_game, last_aired):
     return events
 
 
+def fill_quiet_episodes(in_game, have, exit_episode):
+    """Carry the game across episodes the file has no who-remains rows for, so they do not read as everyone leaving.
+
+    `in_game` is {castaway id: set of episodes}; `have` is the episodes that have any rows; `exit_episode` is the
+    episode each castaway left in, where the castaways file says. In an episode with no rows, whoever was in
+    before it and after it was in it; whoever was in before it and not after it was in it up to their exit episode.
+    Someone whose exit episode is not known keeps the gap as it reads: out before it.
+    """
+    if not have:
+        return
+    for episode in range(min(have), max(have)):
+        if episode in have:
+            continue
+        before = max(e for e in have if e < episode)
+        after = min(e for e in have if e > episode)
+        for cid, present in in_game.items():
+            if before not in present:
+                continue
+            if after in present or (exit_episode.get(cid) is not None and exit_episode[cid] >= episode):
+                present.add(episode)
+
+
 def exit_how(result):
     """How a player left, from survivoR's result text: voted, quit, medical, other, or None with no text.
 
@@ -241,6 +263,9 @@ def import_season(conn, number, data):
     for r in boots:
         if r["game_status"] in IN_GAME:
             in_game[r["castaway_id"]].add(int(r["episode"]))
+    fill_quiet_episodes(in_game, {int(r["episode"]) for r in boots},
+                        {r["castaway_id"]: int(r["episode"]) for r in data["castaways"]
+                         if r["season"] == number and r.get("episode") is not None})
     result_of = {r["castaway_id"]: r.get("result") for r in data["castaways"] if r["season"] == number}
     finalists = {r["castaway_id"] for r in data["castaways"] if r["season"] == number and r.get("finalist")}
     left_in = {r["castaway_id"]: int(r["episode"]) for r in data["castaways"]
