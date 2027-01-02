@@ -338,9 +338,9 @@ test('if the cast and the story disagree on the episode, both are fetched again'
   expect(screen.getByRole('status')).toHaveTextContent('Showing episode 5. 2 episodes in the story.');
 });
 
-const toScores = () => userEvent.click(screen.getByRole('tab', { name: 'Scores' }));
+const toScores = () => userEvent.click(screen.getByRole('tab', { name: 'Stats' }));
 
-test('the Scores tab shows the board instead of the cast', async () => {
+test('the Stats tab shows the board instead of the cast', async () => {
   await open();
   await toScores();
   expect(screen.getByRole('table')).toBeInTheDocument();
@@ -372,7 +372,7 @@ test('a player on the board opens the bio without previous and next', async () =
   expect(within(sheet).queryByRole('button', { name: 'Next castaway' })).not.toBeInTheDocument();
 });
 
-test('finishing an episode on the Scores tab reloads the board', async () => {
+test('finishing an episode on the Stats tab reloads the board', async () => {
   await open();
   await toScores();
   api.getWhosWho.mockResolvedValue(roster(6));
@@ -382,19 +382,19 @@ test('finishing an episode on the Scores tab reloads the board', async () => {
   expect(await screen.findByRole('button', { name: 'Cy Gamma' })).toBeInTheDocument();
 });
 
-test('a board that fails to load says so on the Scores tab', async () => {
+test('a board that fails to load says so on the Stats tab', async () => {
   await open();
   await toScores();
   api.getScores.mockRejectedValueOnce(new Error('500'));
   await finishEpisode(5);
-  expect(await screen.findByText('Could not load the scores.')).toBeInTheDocument();
+  expect(await screen.findByText('Could not load the stats.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Finished episode 5' })).toBeDisabled();
 });
 
-test('the live region describes the board on the Scores tab', async () => {
+test('the live region describes the board on the Stats tab', async () => {
   await open();
   await toScores();
-  expect(screen.getByRole('status')).toHaveTextContent('Showing episode 5. Scores for 2 players.');
+  expect(screen.getByRole('status')).toHaveTextContent('Showing episode 5. Stats for 2 players.');
 });
 
 test('if the board is from another episode, everything is fetched again', async () => {
@@ -471,11 +471,11 @@ test('the tabs sit at the bottom, under the Finished button', async () => {
 test('the last tab used is where it opens next time', async () => {
   const first = render(<ShowScreen season={season} onClose={() => {}} onChanged={() => {}} />);
   await screen.findByText('Ann');
-  await userEvent.click(screen.getByRole('tab', { name: 'Scores' }));
+  await userEvent.click(screen.getByRole('tab', { name: 'Stats' }));
   first.unmount();
   render(<ShowScreen season={season} onClose={() => {}} onChanged={() => {}} />);
   expect(await screen.findByRole('table')).toBeInTheDocument();
-  expect(screen.getByRole('tab', { name: 'Scores' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('tab', { name: 'Stats' })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('a browser that refuses to store anything still works', async () => {

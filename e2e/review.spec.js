@@ -6,7 +6,7 @@ test('a watched season opens from its card at the end of its finale, and can be 
   try {
     await page.goto('/');
     await page.locator('#season-4 .card-head').click();
-    await page.getByRole('link', { name: 'Story and scores' }).click();
+    await page.getByRole('link', { name: 'Story and stats' }).click();
     const show = page.getByRole('dialog', { name: 'Coral Reach', exact: true });
     await expect(show).toBeVisible();
     await expect(page).toHaveURL(/#watch\/4$/);

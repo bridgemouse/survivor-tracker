@@ -111,8 +111,8 @@ export default function ScoreTable({ players, episode, tallied, onSelect }) {
     setAnnounce(`Sorted by ${column.label}, ${players.length} players.`);
   };
 
-  if (episode <= 1) return <p className="muted">No scores yet. Finish episode 1 to start the board.</p>;
-  if (!tallied) return <p className="muted">Scores aren’t available yet. Open settings and press Refresh data.</p>;
+  if (episode <= 1) return <p className="muted">No stats yet. Finish episode 1 to fill them in.</p>;
+  if (!tallied) return <p className="muted">Stats aren’t available yet. Open settings and press Refresh data.</p>;
 
   const { compare } = COLUMNS.find((c) => c.id === sort);
   const playing = players.filter((p) => p.left_episode == null).sort(compare);
@@ -122,7 +122,7 @@ export default function ScoreTable({ players, episode, tallied, onSelect }) {
     <div className="score-board">
       {info.panel}
       <table className="scores">
-        <caption className="visually-hidden">Scores by player</caption>
+        <caption className="visually-hidden">Stats by player</caption>
         <colgroup>
           {COLUMNS.map((c) => <col key={c.id} className={c.id === 'name' ? undefined : 'num'} />)}
         </colgroup>

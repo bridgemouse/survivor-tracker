@@ -35,11 +35,11 @@ export default function SeasonDetail({ number, onStatusChanged }) {
 
   if (error) return <p className="muted">Could not load: {error}</p>;
   if (!season) return <p className="muted">Loading…</p>;
-  // The way into a watched season's story and scores rides on the line that names the tribes.
+  // The way into a watched season's story and stats rides on the line that names the tribes.
   const review = season.status === 'watched' && !season.locked;
   const storyLink = review && (
     <a className="review-link" href={`#watch/${number}`} onClick={opened}>
-      Story and scores <NextIcon />
+      Story and stats <NextIcon />
     </a>
   );
   return (

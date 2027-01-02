@@ -32,7 +32,7 @@ function Face({ person, out, onSelect }) {
   );
 }
 
-const TABS = [['cast', 'Cast', CastIcon], ['story', 'Story', StoryIcon], ['scores', 'Scores', ScoresIcon], ['picks', 'Picks', PicksIcon]];
+const TABS = [['cast', 'Cast', CastIcon], ['story', 'Story', StoryIcon], ['scores', 'Stats', ScoresIcon], ['picks', 'Picks', PicksIcon]];
 const TAB_KEY = 'survivor.tab';
 
 // The tab last used on this device. Storage can be refused (private windows), so it is only a convenience.
@@ -47,7 +47,7 @@ function savedTab() {
 const LOAD_ERROR = {
   cast: 'Could not load who’s who.',
   story: 'Could not load the story.',
-  scores: 'Could not load the scores.',
+  scores: 'Could not load the stats.',
   picks: 'Could not load who’s who.',
 };
 
@@ -139,7 +139,7 @@ export default function ShowScreen({ season, onClose, onChanged }) {
     : data.episode - 1 > through + 1 ? `Episodes ${through + 1} to ${data.episode - 1}` : `Episode ${through + 1}`;
   const faces = ready ? [...data.tribes.flatMap((t) => t.members), ...data.out] : [];
   const storyCount = story?.entries?.length ?? 0;
-  // A face tapped in the story or the scores opens its bio alone; one in the cast steps through the cast.
+  // A face tapped in the story or the stats opens its bio alone; one in the cast steps through the cast.
   const alone = Boolean(selected?.person);
   const index = selected && !alone ? faces.findIndex((p) => p.person_key === selected.key) : -1;
   const sheetPerson = alone ? selected.person : faces[index];
@@ -187,7 +187,7 @@ export default function ShowScreen({ season, onClose, onChanged }) {
         <p className="visually-hidden" role="status">
           {current === 'cast' && `${shownNow} ${data.tribes.reduce((n, t) => n + t.members.length, 0)} players left, ${data.out.length} out.`}
           {current === 'story' && `${shownNow} ${storyCount} ${storyCount === 1 ? 'episode' : 'episodes'} in the story.`}
-          {current === 'scores' && `${shownNow} Scores for ${board?.players?.length ?? 0} players.`}
+          {current === 'scores' && `${shownNow} Stats for ${board?.players?.length ?? 0} players.`}
           {current === 'picks' && `${shownNow} Votes and the household score.`}
           {missing && ` ${missing} results aren’t in yet.`}
         </p>

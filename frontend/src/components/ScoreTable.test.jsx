@@ -146,19 +146,19 @@ test('names sit on two lines, first name then the rest', () => {
 
 test('episode one has no board yet', () => {
   show({ episode: 1, tallied: false });
-  expect(screen.getByText('No scores yet. Finish episode 1 to start the board.')).toBeInTheDocument();
+  expect(screen.getByText('No stats yet. Finish episode 1 to fill them in.')).toBeInTheDocument();
   expect(screen.queryByRole('table')).not.toBeInTheDocument();
 });
 
 test('a database from before this build asks for a refresh', () => {
   show({ tallied: false });
-  expect(screen.getByText(/Scores aren.t available yet\. Open settings and press Refresh data\./)).toBeInTheDocument();
+  expect(screen.getByText(/Stats aren.t available yet\. Open settings and press Refresh data\./)).toBeInTheDocument();
   expect(screen.queryByRole('table')).not.toBeInTheDocument();
 });
 
 test('the table is named, and the headings say they sort', () => {
   show();
-  expect(screen.getByRole('table', { name: 'Scores by player' })).toBeInTheDocument();
+  expect(screen.getByRole('table', { name: 'Stats by player' })).toBeInTheDocument();
   const headers = document.querySelectorAll('thead th');
   expect(headers).toHaveLength(5);
   for (const header of headers) {

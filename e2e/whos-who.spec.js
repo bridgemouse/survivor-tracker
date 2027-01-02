@@ -94,11 +94,11 @@ test('who’s who: the story tab lists what happened in the finished episodes', 
   await expect(dialog.getByRole('button', { name: 'Pru Quill voted out' })).toBeVisible();
 });
 
-test('who’s who: the scores tab counts the finished episodes only', async ({ page }) => {
+test('who’s who: the stats tab counts the finished episodes only', async ({ page }) => {
   await page.request.put('/api/seasons/4/episode', { data: { episode: 5, confirm: true } });
   await page.setViewportSize({ width: 360, height: 740 });
   const dialog = await openShow(page);
-  await dialog.getByRole('tab', { name: 'Scores' }).click();
+  await dialog.getByRole('tab', { name: 'Stats' }).click();
   const cells = (name) => dialog.getByRole('row', { name: new RegExp(`^${name}`) }).getByRole('cell');
 
   await expect(cells('Gia Hart')).toHaveText(['1', '0', '0', '3/3']);
@@ -139,7 +139,7 @@ test('the show screen: full screen, back, reload and the remembered tab', async 
   expect(Math.round(screenBox.width)).toBe(viewport.width);
   expect(Math.round(tabs.y + tabs.height)).toBe(viewport.height);
 
-  await dialog.getByRole('tab', { name: 'Scores' }).click();
+  await dialog.getByRole('tab', { name: 'Stats' }).click();
   await page.reload();
   await expect(dialog.getByRole('table')).toBeVisible();
 
@@ -150,7 +150,7 @@ test('the show screen: full screen, back, reload and the remembered tab', async 
 
   // The tab used last is where it opens next time
   dialog = await openShow(page);
-  await expect(dialog.getByRole('tab', { name: 'Scores' })).toHaveAttribute('aria-selected', 'true');
+  await expect(dialog.getByRole('tab', { name: 'Stats' })).toHaveAttribute('aria-selected', 'true');
   await dialog.getByRole('button', { name: 'Back to home' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page).not.toHaveURL(/#watch/);
